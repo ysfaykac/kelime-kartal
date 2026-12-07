@@ -26,6 +26,7 @@ encrypted; the site asks for a password once per device.
 
 ## Critical traps
 - Never commit `data/kelime-listeleri.md` or `data/words.json`: the repo is public, only the encrypted file may go in. Git history was rewritten once to remove them.
+- Pushes to `main` have not triggered the deploy workflow so far (cause unknown); start it with `gh workflow run deploy.yml -R ysfaykac/kelime-kartal --ref main`.
 - The password is not stored anywhere in the repo. Re-encrypting with a new password logs every device out (saved key stops working).
 - npm cache under ~/.npm has root-owned files: use `--cache <tmp dir>` or fix with `sudo chown -R 501:20 ~/.npm`.
 - A word in several groups gets all their meanings and synonyms merged, so some synonym pairs look odd (e.g. "Overwhelming" ↔ "Fundamentally" via the quantity chapter). Fix in the .md, not in code.
