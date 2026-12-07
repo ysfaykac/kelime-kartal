@@ -29,6 +29,8 @@ export interface WordState {
   w: boolean;
   /** total wrong answers */
   m: number;
+  /** wall-clock ms of the last change; decides which copy wins when devices merge */
+  at?: number;
 }
 
 /** item id -> state */
@@ -144,14 +146,14 @@ export function grade(cards: Card[], pairs: Record<number, string>): PairResult[
 }
 
 /** Correct answers extend the streak, wrong ones reset it and mark the word missed. Returns a new object. */
-export function applyResults(p: Progress, results: PairResult[]): Progress {
+export function applyResults(p: Progress, results: PairResult[], now = Date.now()): Progress {
   const next = { ...p };
   let tick = Math.max(0, ...Object.values(p).map((st) => st.t)) + 1;
   for (const r of results) {
     const prev = next[r.card.item.id] ?? { s: 0, t: 0, w: false, m: 0 };
     next[r.card.item.id] = r.correct
-      ? { s: prev.s + 1, t: tick++, w: false, m: prev.m }
-      : { s: 0, t: tick++, w: true, m: prev.m + 1 };
+      ? { s: prev.s + 1, t: tick++, w: false, m: prev.m, at: now }
+      : { s: 0, t: tick++, w: true, m: prev.m + 1, at: now };
   }
   return next;
 }
@@ -171,4 +173,32 @@ export function migrate(raw: unknown): Progress {
 export function isUnlocked(sections: Section[], idx: number, bySection: Map<string, Item[]>, p: Progress): boolean {
   if (idx === 0) return true;
   return sectionStats(bySection.get(sections[idx - 1].id) ?? [], p).done;
+}
+
+/** What is stored in the sync repo (and mirrored in localStorage). */
+export interface ProgressFile {
+  v: 1;
+  /** ms of the last "reset all"; word states older than this are dropped */
+  resetAt: number;
+  words: Progress;
+}
+
+export const emptyFile = (): ProgressFile => ({ v: 1, resetAt: 0, words: {} });
+
+/**
+ * Merge two copies (e.g. this device and the sync repo). Per word the newer
+ * change wins; a reset on either side drops everything older than it.
+ */
+export function mergeFiles(a: ProgressFile, b: ProgressFile): ProgressFile {
+  const resetAt = Math.max(a.resetAt, b.resetAt);
+  const words: Progress = {};
+  for (const src of [a.words, b.words]) {
+    for (const [k, st] of Object.entries(src)) {
+      const at = st.at ?? 0;
+      if (at <= resetAt && resetAt > 0) continue;
+      const cur = words[+k];
+      if (!cur || at > (cur.at ?? 0)) words[+k] = st;
+    }
+  }
+  return { v: 1, resetAt, words };
 }

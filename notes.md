@@ -33,3 +33,12 @@ PBKDF2-SHA256 (600k iterations, random salt) derives an AES-256-GCM key from the
 and stores the derived raw key in localStorage (`kk.key.v1`) so the device is not asked again;
 "Çıkış yap" deletes it. A wrong password fails GCM authentication. The app code itself is public;
 only the word list is protected.
+
+## Progress sync
+Progress lives in `progress.json` of the private repo `ysfaykac/kelime-kartal-data`:
+`{v: 1, resetAt, words: {id: {s, t, w, m, at}}}`. The app pulls and merges on login and when the tab
+becomes visible on the home screen, and pushes after each graded round. Merge (`mergeFiles`): per word
+the newer `at` wins; "İlerlemeyi sıfırla" sets `resetAt` so older states from any device are dropped;
+"Bölümü tekrarla" overwrites the section's words with fresh timestamped states instead of deleting them,
+so the reset survives a merge. Writes retry on sha conflicts (409/422). If GitHub is unreachable the
+local copy is used and the home screen says so.

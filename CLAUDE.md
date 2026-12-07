@@ -12,6 +12,8 @@ encrypted; the site asks for a password once per device.
 - `data/words.json` — generated from the .md by `scripts/build_words.py` (gitignored).
 - `public/words.enc.json` — the encrypted list the site loads (committed). Made by `scripts/encrypt_words.ts`.
 - `src/crypto.ts` — PBKDF2 + AES-GCM seal/open, shared by the app and the encrypt script.
+- `src/sync.ts` — progress sync to the private repo `ysfaykac/kelime-kartal-data` (`progress.json`) via the GitHub contents API; merge rules in `mergeFiles()` (`src/logic.ts`).
+- `.claude/agents/`, `.claude/commands/` — agent team (kesifci → fikir-uretici → analist → mimar → gelistirici ⇄ denetci → retro), commands `/kesfet /fikir /gelistir /dongu /durum /retro /retro-uygula`; state in `.ajan/`.
 - `scripts/build_words.py` — parser: groups → items, merges repeated words, splits chapters into ≤120-word sections.
 - `src/logic.ts` — pure learning logic (round building, grading, streaks, unlocking); tests in `src/logic.test.ts`.
 - `src/main.ts`, `src/style.css`, `index.html` — vanilla TS UI: home, round (verdict shown in place, drag-to-dictionary zone on top), search. Styled by the unslop rules (see notes.md).
@@ -27,6 +29,8 @@ encrypted; the site asks for a password once per device.
 ## Critical traps
 - Never commit `data/kelime-listeleri.md` or `data/words.json`: the repo is public, only the encrypted file may go in. Git history was rewritten once to remove them.
 - Pushes to `main` have not triggered the deploy workflow so far (cause unknown); start it with `gh workflow run deploy.yml -R ysfaykac/kelime-kartal --ref main`.
+- Sync token: `data/sync-token.txt` (gitignored, fine-grained PAT, Contents read/write on `kelime-kartal-data` only) is sealed into `public/words.enc.json` by `npm run encrypt`. No token file → sync off, progress stays per device.
+- Before running an agent command, read `.claude/ajan/KURALLAR.md`: the main session only delegates; agents write code only on `ajan/F-XXX-*` branches; only the user moves an idea to `onaylandi`.
 - The password is not stored anywhere in the repo. Re-encrypting with a new password logs every device out (saved key stops working).
 - npm cache under ~/.npm has root-owned files: use `--cache <tmp dir>` or fix with `sudo chown -R 501:20 ~/.npm`.
 - A word in several groups gets all their meanings and synonyms merged, so some synonym pairs look odd (e.g. "Overwhelming" ↔ "Fundamentally" via the quantity chapter). Fix in the .md, not in code.
@@ -35,4 +39,7 @@ encrypted; the site asks for a password once per device.
 
 ## Doc index
 - `todo.md` — open work and known bugs.
-- `notes.md` — word-list source, data decisions, mechanics.
+- `notes.md` — word-list source, data decisions, mechanics, password and sync design.
+- `.claude/ajan/KURALLAR.md` — agent team rules (read before any agent command); `sablonlar/` — idea, analysis, plan templates; `baslangic/` — empty starter state files.
+- `.ajan/backlog.md`, `.ajan/harita.md` (made by `/kesfet`) — agent idea backlog and project map; `fikirler/`, `planlar/`, `raporlar/`.
+- `.ajan/dersler.md`, `geri-bildirim.md`, `metrikler.md`, `oneriler/` — agent learning loop (managed by `retro`).

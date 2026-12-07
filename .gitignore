@@ -3,3 +3,5 @@ dist/
 # plaintext word list: local only, the site ships public/words.enc.json
 data/kelime-listeleri.md
 data/words.json
+data/sync-token.txt
+.DS_Store

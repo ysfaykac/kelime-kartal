@@ -1,6 +1,7 @@
 import "@fontsource-variable/figtree";
 import "./style.css";
 import { importRawKey, open, openWithKey, Sealed } from "./crypto";
+import { pushMerged, SyncConfig } from "./sync";
 import {
   applyResults,
   buildRound,
@@ -10,6 +11,7 @@ import {
   Item,
   isLearned,
   isMissed,
+  mergeFiles,
   migrate,
   Progress,
   rightColumn,
@@ -24,8 +26,12 @@ const bySection = new Map<string, Item[]>();
 /** lower-cased English word -> item, for dictionary lookups of left and right tiles */
 const byWord = new Map<string, Item>();
 
+/** Sync settings shipped inside the encrypted file; null = progress stays on this device only. */
+let syncCfg: SyncConfig | null = null;
+
 function setData(json: string) {
-  const d = JSON.parse(json) as { items: Item[]; sections: Section[] };
+  const d = JSON.parse(json) as { items: Item[]; sections: Section[]; sync?: SyncConfig };
+  syncCfg = d.sync ?? null;
   items = d.items;
   sections = d.sections;
   for (const i of items) {
@@ -47,9 +53,60 @@ function loadProgress(): Progress {
     return {};
   }
 }
+const KEY_RESET = "kk.resetAt.v1";
 let progress = loadProgress();
+let resetAt = Number(localStorage.getItem(KEY_RESET) ?? 0);
 let openAll = localStorage.getItem(KEY_OPEN_ALL) === "1";
-const saveProgress = () => localStorage.setItem(KEY_PROGRESS, JSON.stringify(progress));
+
+function saveLocal() {
+  localStorage.setItem(KEY_PROGRESS, JSON.stringify(progress));
+  localStorage.setItem(KEY_RESET, String(resetAt));
+}
+/** Save on this device and queue a sync to the repo. */
+function saveProgress() {
+  saveLocal();
+  void sync();
+}
+
+// ---------- sync ----------
+type SyncStatus = "off" | "busy" | "ok" | "error";
+let syncStatus: SyncStatus = "off";
+const syncLabel = document.createElement("span");
+const SYNC_TEXT: Record<SyncStatus, string> = {
+  off: "Sadece bu cihazda kayıtlı",
+  busy: "Eşitleniyor",
+  ok: "Tüm cihazlarda eşit",
+  error: "Eşitlenemedi · bu cihazda kayıtlı, sonra tekrar denenecek",
+};
+function setSync(st: SyncStatus) {
+  syncStatus = st;
+  syncLabel.className = `sync sync-${st}`;
+  syncLabel.textContent = SYNC_TEXT[st];
+}
+setSync("off");
+
+let syncChain: Promise<void> = Promise.resolve();
+/** Merge this device's progress with the repo copy; runs one at a time. */
+function sync(): Promise<void> {
+  const cfg = syncCfg;
+  if (!cfg) return Promise.resolve();
+  syncChain = syncChain.then(async () => {
+    setSync("busy");
+    try {
+      const merged = await pushMerged(cfg, { v: 1, resetAt, words: progress });
+      // keep answers given while the request was running
+      const local = { v: 1 as const, resetAt, words: progress };
+      const both = mergeFiles(merged, local);
+      progress = both.words;
+      resetAt = both.resetAt;
+      saveLocal();
+      setSync("ok");
+    } catch {
+      setSync("error");
+    }
+  });
+  return syncChain;
+}
 
 // ---------- tiny DOM helpers ----------
 type Child = Node | string | null | false;
@@ -83,7 +140,9 @@ function icon(name: keyof typeof ICONS): HTMLElement {
 const app = document.getElementById("app")!;
 /** Countdown of the running round; any screen change stops it. */
 let roundTimer: number | undefined;
+let onHome = false;
 function show(...nodes: HTMLElement[]) {
+  onHome = false;
   clearInterval(roundTimer);
   app.replaceChildren(...nodes);
   window.scrollTo(0, 0);
@@ -101,6 +160,11 @@ const sectionMeta = (s: Section) =>
 
 // ---------- home ----------
 function renderHome() {
+  renderHomeScreen();
+  onHome = true;
+}
+
+function renderHomeScreen() {
   const learnedTotal = items.filter((i) => isLearned(progress, i.id)).length;
   const list = h("ol", { class: "sections" });
   sections.forEach((s, idx) => {
@@ -135,7 +199,13 @@ function renderHome() {
     h(
       "header",
       { class: "top" },
-      h("div", {}, h("h1", {}, "Kelime Kartal"), h("p", { class: "muted" }, `${learnedTotal} / ${items.length} kelime öğrenildi`)),
+      h(
+        "div",
+        {},
+        h("h1", {}, "Kelime Kartal"),
+        h("p", { class: "muted" }, `${learnedTotal} / ${items.length} kelime öğrenildi`),
+        syncLabel,
+      ),
       h("button", { class: "btn", onclick: renderSearch }, icon("search"), "Ara"),
     ),
     list,
@@ -163,6 +233,7 @@ function renderHome() {
           onclick: () => {
             if (confirm("Tüm ilerleme silinsin mi?")) {
               progress = {};
+              resetAt = Date.now();
               saveProgress();
               renderHome();
             }
@@ -440,7 +511,9 @@ function renderDone(s: Section) {
         {
           class: "btn",
           onclick: () => {
-            for (const i of bySection.get(s.id)!) delete progress[i.id];
+            // overwrite instead of delete, so the reset wins when devices merge
+            const now = Date.now();
+            for (const i of bySection.get(s.id)!) progress[i.id] = { s: 0, t: 0, w: false, m: 0, at: now };
             saveProgress();
             startSection(s);
           },
@@ -525,7 +598,7 @@ function renderLogin(sealed: Sealed) {
       const { text, rawKey } = await open(sealed, input.value);
       localStorage.setItem(KEY_DEVICE, rawKey);
       setData(text);
-      renderHome();
+      await syncThenHome();
     } catch {
       error.textContent = "Şifre yanlış";
       submit.disabled = false;
@@ -536,6 +609,21 @@ function renderLogin(sealed: Sealed) {
   show(form);
   input.focus();
 }
+
+/** First sync before showing progress; gives up after a few seconds and uses the local copy. */
+async function syncThenHome() {
+  if (syncCfg) {
+    show(h("p", { class: "muted loading" }, "İlerleme yükleniyor"));
+    await Promise.race([sync(), new Promise((r) => setTimeout(r, 6000))]);
+  }
+  renderHome();
+}
+
+// Coming back to the tab (e.g. after studying on the phone): refresh the home screen.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !onHome || !syncCfg) return;
+  void sync().then(() => onHome && renderHome());
+});
 
 async function boot() {
   let sealed: Sealed;
@@ -549,7 +637,7 @@ async function boot() {
   if (saved) {
     try {
       setData(await openWithKey(sealed, await importRawKey(saved)));
-      return renderHome();
+      return await syncThenHome();
     } catch {
       localStorage.removeItem(KEY_DEVICE); // password changed since: ask again
     }

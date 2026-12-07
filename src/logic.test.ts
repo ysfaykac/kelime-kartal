@@ -7,6 +7,7 @@ import {
   isLearned,
   isMissed,
   isUnlocked,
+  mergeFiles,
   migrate,
   queue,
   Item,
@@ -136,5 +137,21 @@ describe("migrate", () => {
       6: { s: 0, t: 0, w: true, m: 1 },
     });
     expect(migrate(null)).toEqual({});
+  });
+});
+
+describe("mergeFiles", () => {
+  const st = (s: number, at: number) => ({ s, t: 0, w: false, m: 0, at });
+
+  it("keeps the newer state of each word from either side", () => {
+    const a = { v: 1 as const, resetAt: 0, words: { 1: st(2, 100), 2: st(0, 50) } };
+    const b = { v: 1 as const, resetAt: 0, words: { 1: st(1, 90), 2: st(3, 60), 3: st(1, 10) } };
+    expect(mergeFiles(a, b).words).toEqual({ 1: st(2, 100), 2: st(3, 60), 3: st(1, 10) });
+  });
+
+  it("drops states older than a reset from the other device", () => {
+    const old = { v: 1 as const, resetAt: 0, words: { 1: st(3, 100), 2: st(1, 300) } };
+    const reset = { v: 1 as const, resetAt: 200, words: {} };
+    expect(mergeFiles(old, reset)).toEqual({ v: 1, resetAt: 200, words: { 2: st(1, 300) } });
   });
 });
