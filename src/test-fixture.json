@@ -1,0 +1,404 @@
+{
+ "sections": [
+  {
+   "id": "s01",
+   "title": "Fixture adjectives",
+   "chapter": "1",
+   "name": "Fixture adjectives",
+   "part": "",
+   "count": 12
+  },
+  {
+   "id": "s02",
+   "title": "Fixture verbs",
+   "chapter": "2",
+   "name": "Fixture verbs",
+   "part": "",
+   "count": 11
+  },
+  {
+   "id": "s03",
+   "title": "Fixture phrasal verbs",
+   "chapter": "3",
+   "name": "Fixture phrasal verbs",
+   "part": "",
+   "count": 6
+  },
+  {
+   "id": "s04",
+   "title": "Fixture adjectives 2",
+   "chapter": "4",
+   "name": "Fixture adjectives 2",
+   "part": "",
+   "count": 10
+  }
+ ],
+ "items": [
+  {
+   "id": 1,
+   "word": "Big",
+   "tr": "Büyük",
+   "syn": [
+    "Large",
+    "Huge"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 2,
+   "word": "Large",
+   "tr": "Büyük",
+   "syn": [
+    "Big",
+    "Huge"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 3,
+   "word": "Huge",
+   "tr": "Büyük",
+   "syn": [
+    "Big",
+    "Large"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 4,
+   "word": "Small",
+   "tr": "Küçük",
+   "syn": [
+    "Tiny",
+    "Little"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 5,
+   "word": "Tiny",
+   "tr": "Küçük",
+   "syn": [
+    "Small",
+    "Little"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 6,
+   "word": "Little",
+   "tr": "Küçük",
+   "syn": [
+    "Small",
+    "Tiny"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 7,
+   "word": "Fast",
+   "tr": "Hızlı",
+   "syn": [
+    "Quick",
+    "Rapid"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 8,
+   "word": "Quick",
+   "tr": "Hızlı",
+   "syn": [
+    "Fast",
+    "Rapid"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 9,
+   "word": "Rapid",
+   "tr": "Hızlı",
+   "syn": [
+    "Fast",
+    "Quick"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 10,
+   "word": "Happy",
+   "tr": "Mutlu",
+   "syn": [
+    "Glad",
+    "Cheerful"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 11,
+   "word": "Glad",
+   "tr": "Mutlu",
+   "syn": [
+    "Happy",
+    "Cheerful"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 12,
+   "word": "Cheerful",
+   "tr": "Mutlu",
+   "syn": [
+    "Happy",
+    "Glad"
+   ],
+   "section": "s01"
+  },
+  {
+   "id": 13,
+   "word": "Begin",
+   "tr": "Başlamak",
+   "syn": [
+    "Start",
+    "Commence"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 14,
+   "word": "Start",
+   "tr": "Başlamak",
+   "syn": [
+    "Begin",
+    "Commence"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 15,
+   "word": "Commence",
+   "tr": "Başlamak",
+   "syn": [
+    "Begin",
+    "Start"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 16,
+   "word": "End",
+   "tr": "Bitirmek",
+   "syn": [
+    "Finish",
+    "Complete"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 17,
+   "word": "Finish",
+   "tr": "Bitirmek",
+   "syn": [
+    "End",
+    "Complete"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 18,
+   "word": "Complete",
+   "tr": "Bitirmek",
+   "syn": [
+    "End",
+    "Finish"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 19,
+   "word": "Help",
+   "tr": "Yardım etmek",
+   "syn": [
+    "Assist",
+    "Aid"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 20,
+   "word": "Assist",
+   "tr": "Yardım etmek",
+   "syn": [
+    "Help",
+    "Aid"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 21,
+   "word": "Aid",
+   "tr": "Yardım etmek",
+   "syn": [
+    "Help",
+    "Assist"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 22,
+   "word": "Buy",
+   "tr": "Satın almak",
+   "syn": [
+    "Purchase"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 23,
+   "word": "Purchase",
+   "tr": "Satın almak",
+   "syn": [
+    "Buy"
+   ],
+   "section": "s02"
+  },
+  {
+   "id": 24,
+   "word": "Give up",
+   "tr": "Vazgeçmek",
+   "syn": [],
+   "section": "s03"
+  },
+  {
+   "id": 25,
+   "word": "Put off",
+   "tr": "Ertelemek",
+   "syn": [],
+   "section": "s03"
+  },
+  {
+   "id": 26,
+   "word": "Look after",
+   "tr": "Bakmak, ilgilenmek",
+   "syn": [],
+   "section": "s03"
+  },
+  {
+   "id": 27,
+   "word": "Carry out",
+   "tr": "Yürütmek",
+   "syn": [],
+   "section": "s03"
+  },
+  {
+   "id": 28,
+   "word": "Find out",
+   "tr": "Öğrenmek, keşfetmek",
+   "syn": [],
+   "section": "s03"
+  },
+  {
+   "id": 29,
+   "word": "Set up",
+   "tr": "Kurmak",
+   "syn": [],
+   "section": "s03"
+  },
+  {
+   "id": 30,
+   "word": "Smart",
+   "tr": "Zeki",
+   "syn": [
+    "Clever",
+    "Bright"
+   ],
+   "section": "s04"
+  },
+  {
+   "id": 31,
+   "word": "Clever",
+   "tr": "Zeki",
+   "syn": [
+    "Smart",
+    "Bright"
+   ],
+   "section": "s04"
+  },
+  {
+   "id": 32,
+   "word": "Bright",
+   "tr": "Zeki",
+   "syn": [
+    "Smart",
+    "Clever"
+   ],
+   "section": "s04"
+  },
+  {
+   "id": 33,
+   "word": "Hard",
+   "tr": "Zor",
+   "syn": [
+    "Difficult",
+    "Tough"
+   ],
+   "section": "s04"
+  },
+  {
+   "id": 34,
+   "word": "Difficult",
+   "tr": "Zor",
+   "syn": [
+    "Hard",
+    "Tough"
+   ],
+   "section": "s04"
+  },
+  {
+   "id": 35,
+   "word": "Tough",
+   "tr": "Zor",
+   "syn": [
+    "Hard",
+    "Difficult"
+   ],
+   "section": "s04"
+  },
+  {
+   "id": 36,
+   "word": "Easy",
+   "tr": "Kolay",
+   "syn": [
+    "Simple"
+   ],
+   "section": "s04"
+  },
+  {
+   "id": 37,
+   "word": "Simple",
+   "tr": "Kolay",
+   "syn": [
+    "Easy"
+   ],
+   "section": "s04"
+  },
+  {
+   "id": 38,
+   "word": "Rich",
+   "tr": "Zengin",
+   "syn": [
+    "Wealthy"
+   ],
+   "section": "s04"
+  },
+  {
+   "id": 39,
+   "word": "Wealthy",
+   "tr": "Zengin",
+   "syn": [
+    "Rich"
+   ],
+   "section": "s04"
+  }
+ ]
+}

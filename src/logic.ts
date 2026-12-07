@@ -1,0 +1,174 @@
+// Pure learning logic: no DOM, no storage. Covered by src/logic.test.ts.
+
+export interface Item {
+  id: number;
+  word: string;
+  tr: string;
+  syn: string[];
+  section: string;
+}
+
+export interface Section {
+  id: string;
+  title: string;
+  /** "A", "1", "2-A" … from the source heading */
+  chapter: string;
+  name: string;
+  /** "1/3" when a chapter is split, else "" */
+  part: string;
+  count: number;
+}
+
+/** Learning state of one word. Missing = never shown. */
+export interface WordState {
+  /** correct answers in a row */
+  s: number;
+  /** tick (global answer counter) when last answered; orders the review queue */
+  t: number;
+  /** last answer was wrong */
+  w: boolean;
+  /** total wrong answers */
+  m: number;
+}
+
+/** item id -> state */
+export type Progress = Record<number, WordState>;
+
+export interface Card {
+  item: Item;
+  /** Text shown on the right side: a synonym, or the Turkish meaning if the word has none. */
+  target: string;
+}
+
+export interface PairResult {
+  card: Card;
+  chosen: string | null;
+  correct: boolean;
+}
+
+export const LEARN_STREAK = 3;
+export const MIN_ROUND = 4;
+export const MAX_ROUND = 8;
+
+export type Rng = () => number;
+
+export const isLearned = (p: Progress, id: number) => (p[id]?.s ?? 0) >= LEARN_STREAK;
+export const isMissed = (p: Progress, id: number) => !!p[id]?.w && !isLearned(p, id);
+
+const norm = (s: string) => s.trim().toLocaleLowerCase("en");
+
+/** Every right-side text that counts as a correct match for this item. */
+export function validTargets(item: Item): Set<string> {
+  return new Set([...item.syn.map(norm), norm(item.tr)]);
+}
+
+export function sectionStats(items: Item[], p: Progress) {
+  const learned = items.filter((i) => isLearned(p, i.id)).length;
+  return { learned, total: items.length, done: learned === items.length };
+}
+
+/** Round size grows from MIN_ROUND to MAX_ROUND as the section gets learned. */
+export function roundSize(items: Item[], p: Progress): number {
+  const { learned, total } = sectionStats(items, p);
+  const share = total ? learned / total : 1;
+  return MIN_ROUND + Math.floor(share * (MAX_ROUND - MIN_ROUND + 1 - 1e-9));
+}
+
+function shuffle<T>(arr: T[], rng: Rng): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * Order of the unlearned words: never-shown words first (shuffled), then words
+ * whose last answer was wrong, then the rest; inside each group the word
+ * answered longest ago comes first. So a missed word goes to the back of the
+ * line and keeps coming back until it is learned.
+ */
+export function queue(items: Item[], p: Progress, rng: Rng = Math.random): Item[] {
+  const open = items.filter((i) => !isLearned(p, i.id));
+  const fresh = shuffle(open.filter((i) => !p[i.id]), rng);
+  const seen = open.filter((i) => p[i.id]);
+  const byTick = (a: Item, b: Item) => p[a.id].t - p[b.id].t;
+  return [
+    ...fresh,
+    ...seen.filter((i) => p[i.id].w).sort(byTick),
+    ...seen.filter((i) => !p[i.id].w).sort(byTick),
+  ];
+}
+
+/**
+ * Pick the cards for one round from the section's unlearned items.
+ * Guarantees the round is unambiguous: no right-side text is a valid
+ * match for more than one left-side word.
+ */
+export function buildRound(items: Item[], p: Progress, rng: Rng = Math.random): Card[] {
+  const size = roundSize(items, p);
+  const pool = queue(items, p, rng);
+  const cards: Card[] = [];
+  const valid = new Map<number, Set<string>>();
+  for (const item of pool) {
+    if (cards.length >= size) break;
+    const target = item.syn.length ? item.syn[Math.floor(rng() * item.syn.length)] : item.tr;
+    const t = norm(target);
+    const v = validTargets(item);
+    const clash = cards.some(
+      (c) => valid.get(c.item.id)!.has(t) || v.has(norm(c.target)) || norm(c.target) === t,
+    );
+    if (clash) continue;
+    cards.push({ item, target });
+    valid.set(item.id, v);
+  }
+  return cards;
+}
+
+/** Shuffled right-hand column for a round. */
+export function rightColumn(cards: Card[], rng: Rng = Math.random): string[] {
+  return shuffle(
+    cards.map((c) => c.target),
+    rng,
+  );
+}
+
+/** pairs: item id -> chosen right-side text (or missing if left unpaired). */
+export function grade(cards: Card[], pairs: Record<number, string>): PairResult[] {
+  return cards.map((card) => {
+    const chosen = pairs[card.item.id] ?? null;
+    const correct = chosen !== null && validTargets(card.item).has(norm(chosen));
+    return { card, chosen, correct };
+  });
+}
+
+/** Correct answers extend the streak, wrong ones reset it and mark the word missed. Returns a new object. */
+export function applyResults(p: Progress, results: PairResult[]): Progress {
+  const next = { ...p };
+  let tick = Math.max(0, ...Object.values(p).map((st) => st.t)) + 1;
+  for (const r of results) {
+    const prev = next[r.card.item.id] ?? { s: 0, t: 0, w: false, m: 0 };
+    next[r.card.item.id] = r.correct
+      ? { s: prev.s + 1, t: tick++, w: false, m: prev.m }
+      : { s: 0, t: tick++, w: true, m: prev.m + 1 };
+  }
+  return next;
+}
+
+/** Read stored progress; the v1 format stored only the streak number per word. */
+export function migrate(raw: unknown): Progress {
+  const out: Progress = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === "number") out[+k] = { s: v, t: 0, w: v === 0, m: v === 0 ? 1 : 0 };
+    else if (v && typeof v === "object") out[+k] = v as WordState;
+  }
+  return out;
+}
+
+/** A section is open when it is the first one or the one before it is done. */
+export function isUnlocked(sections: Section[], idx: number, bySection: Map<string, Item[]>, p: Progress): boolean {
+  if (idx === 0) return true;
+  return sectionStats(bySection.get(sections[idx - 1].id) ?? [], p).done;
+}
