@@ -1,7 +1,7 @@
 import "@fontsource-variable/figtree";
 import "./style.css";
 import { importRawKey, open, openWithKey, Sealed } from "./crypto";
-import { pushMerged, SyncConfig } from "./sync";
+import { classifySyncError, pushMerged, retryDelay, SyncConfig, SyncProblem } from "./sync";
 import {
   applyResults,
   buildReviewRound,
@@ -71,7 +71,7 @@ function saveProgress() {
 }
 
 // ---------- sync ----------
-type SyncStatus = "off" | "busy" | "ok" | "error";
+type SyncStatus = "off" | "busy" | "ok" | "error" | "auth" | "corrupt" | "failed";
 let syncStatus: SyncStatus = "off";
 const syncLabel = document.createElement("span");
 const SYNC_TEXT: Record<SyncStatus, string> = {
@@ -79,6 +79,15 @@ const SYNC_TEXT: Record<SyncStatus, string> = {
   busy: "Eşitleniyor",
   ok: "Tüm cihazlarda eşit",
   error: "Eşitlenemedi · bu cihazda kayıtlı, sonra tekrar denenecek",
+  auth: "Eşitleme izni geçersiz · bu cihazda kayıtlı, token yenilenmeli",
+  corrupt: "Eşitleme dosyası okunamadı · bu cihazda kayıtlı",
+  failed: "Eşitlenemedi · bu cihazda kayıtlı",
+};
+const STATUS_OF: Record<SyncProblem, SyncStatus> = {
+  retry: "error",
+  auth: "auth",
+  corrupt: "corrupt",
+  other: "failed",
 };
 function setSync(st: SyncStatus) {
   syncStatus = st;
@@ -87,11 +96,30 @@ function setSync(st: SyncStatus) {
 }
 setSync("off");
 
+// At most one pending retry timer; a new sync attempt replaces it.
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let retryCount = 0;
+function clearRetry() {
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
+}
+function scheduleRetry() {
+  const ms = retryDelay(retryCount);
+  if (ms === null) return; // stop; online, visibility or the next round will try again
+  retryCount++;
+  clearRetry();
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    void sync().then(() => onHome && renderHome());
+  }, ms);
+}
+
 let syncChain: Promise<void> = Promise.resolve();
 /** Merge this device's progress with the repo copy; runs one at a time. */
 function sync(): Promise<void> {
   const cfg = syncCfg;
   if (!cfg) return Promise.resolve();
+  clearRetry();
   syncChain = syncChain.then(async () => {
     setSync("busy");
     try {
@@ -102,9 +130,14 @@ function sync(): Promise<void> {
       progress = both.words;
       resetAt = both.resetAt;
       saveLocal();
+      retryCount = 0;
+      clearRetry();
       setSync("ok");
-    } catch {
-      setSync("error");
+    } catch (e) {
+      const problem = classifySyncError(e);
+      setSync(STATUS_OF[problem]);
+      if (problem === "retry") scheduleRetry();
+      else retryCount = 0;
     }
   });
   return syncChain;
@@ -726,6 +759,13 @@ async function syncThenHome() {
 // Coming back to the tab (e.g. after studying on the phone): refresh the home screen.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !onHome || !syncCfg) return;
+  void sync().then(() => onHome && renderHome());
+});
+
+// Back online after an outage: retry now instead of waiting for the backoff.
+window.addEventListener("online", () => {
+  if (syncStatus !== "error" || !syncCfg) return;
+  retryCount = 0;
   void sync().then(() => onHome && renderHome());
 });
 

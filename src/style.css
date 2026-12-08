@@ -179,6 +179,6 @@ input[type="search"] { width: 100%; height: 44px; font: inherit; padding: 0 16px
 
 /* sync status under the home title */
 .sync { font-size: 12px; line-height: 16px; color: var(--muted); }
-.sync-error { color: var(--neg); }
+.sync-error, .sync-auth, .sync-corrupt, .sync-failed { color: var(--neg); }
 .loading { margin-top: 96px; text-align: center; }
 .detail { font-size: 12px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
