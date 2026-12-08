@@ -28,7 +28,7 @@ encrypted; the site asks for a password once per device.
 
 ## Critical traps
 - Never commit `data/kelime-listeleri.md` or `data/words.json`: the repo is public, only the encrypted file may go in. Git history was rewritten once to remove them.
-- Pushes to `main` have not triggered the deploy workflow so far (cause unknown); start it with `gh workflow run deploy.yml -R ysfaykac/kelime-kartal --ref main`.
+- Every push to `main` deploys by itself; don't also start the workflow by hand (the `pages` concurrency group cancels the other run).
 - Sync token: `data/sync-token.txt` (gitignored, fine-grained PAT, Contents read/write on `kelime-kartal-data` only) is sealed into `public/words.enc.json` by `npm run encrypt`. No token file → sync off, progress stays per device.
 - Before running an agent command, read `.claude/ajan/KURALLAR.md`: the main session only delegates; agents write code only on `ajan/F-XXX-*` branches; only the user moves an idea to `onaylandi`.
 - The password is not stored anywhere in the repo. Re-encrypting with a new password logs every device out (saved key stops working).
