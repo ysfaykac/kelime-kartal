@@ -6,6 +6,7 @@ import {
   grade,
   isLearned,
   isMissed,
+  emptyFile,
   isUnlocked,
   mergeFiles,
   migrate,
@@ -154,6 +155,72 @@ describe("mergeFiles", () => {
     const old = { v: 1 as const, resetAt: 0, words: { 1: st(3, 100), 2: st(1, 300) } };
     const reset = { v: 1 as const, resetAt: 200, words: {} };
     expect(mergeFiles(old, reset)).toEqual({ v: 1, resetAt: 200, words: { 2: st(1, 300) } });
+  });
+
+  it("merges the same way in either order when every `at` differs", () => {
+    const a = { v: 1 as const, resetAt: 150, words: { 1: st(1, 100), 2: st(2, 200) } };
+    const b = { v: 1 as const, resetAt: 0, words: { 1: st(3, 300), 3: st(1, 120), 4: st(1, 160) } };
+    expect(mergeFiles(a, b)).toEqual({
+      v: 1,
+      resetAt: 150,
+      words: { 1: st(3, 300), 2: st(2, 200), 4: st(1, 160) },
+    });
+    expect(mergeFiles(b, a)).toEqual(mergeFiles(a, b));
+  });
+
+  // Current behavior: strict ">" keeps the first copy. In pushMerged that is the remote copy; in main.ts sync() it is the merged copy.
+  it("on equal `at` the first argument wins", () => {
+    const a = { v: 1 as const, resetAt: 0, words: { 1: st(1, 100) } };
+    const b = { v: 1 as const, resetAt: 0, words: { 1: st(2, 100) } };
+    expect(mergeFiles(a, b).words[1]).toEqual(st(1, 100));
+    expect(mergeFiles(b, a).words[1]).toEqual(st(2, 100));
+  });
+
+  it("keeps a v1 state without `at` when nothing was reset", () => {
+    const old = migrate({ 1: 2 });
+    expect(old).toEqual({ 1: { s: 2, t: 0, w: false, m: 0 } });
+    expect(
+      mergeFiles({ v: 1, resetAt: 0, words: old }, { v: 1, resetAt: 0, words: {} }).words,
+    ).toEqual({ 1: { s: 2, t: 0, w: false, m: 0 } });
+  });
+
+  it("drops a v1 state without `at` once any reset happened", () => {
+    const old = migrate({ 1: 2 });
+    expect(
+      mergeFiles({ v: 1, resetAt: 0, words: old }, { v: 1, resetAt: 50, words: {} }),
+    ).toEqual({ v: 1, resetAt: 50, words: {} });
+  });
+
+  it("a state with `at` beats one without, in either order", () => {
+    const x = { v: 1 as const, resetAt: 0, words: migrate({ 1: 2 }) };
+    const y = { v: 1 as const, resetAt: 0, words: { 1: st(1, 10) } };
+    expect(mergeFiles(x, y).words[1]).toEqual(st(1, 10));
+    expect(mergeFiles(y, x).words[1]).toEqual(st(1, 10));
+  });
+
+  it("drops a state whose `at` equals `resetAt`", () => {
+    expect(
+      mergeFiles({ v: 1, resetAt: 200, words: { 1: st(1, 200), 2: st(1, 201) } }, emptyFile()),
+    ).toEqual({ v: 1, resetAt: 200, words: { 2: st(1, 201) } });
+  });
+
+  it("drops a side's own states that are older than its own reset", () => {
+    expect(
+      mergeFiles({ v: 1, resetAt: 200, words: { 1: st(3, 100) } }, emptyFile()).words,
+    ).toEqual({});
+  });
+
+  it("is idempotent", () => {
+    const x = { v: 1 as const, resetAt: 100, words: { 1: st(1, 150), 2: st(3, 300) } };
+    expect(mergeFiles(x, x)).toEqual(x);
+    const b2 = { v: 1 as const, resetAt: 0, words: { 1: st(2, 120), 3: st(1, 400) } };
+    const m = mergeFiles(x, b2);
+    expect(m).toEqual({
+      v: 1,
+      resetAt: 100,
+      words: { 1: st(1, 150), 2: st(3, 300), 3: st(1, 400) },
+    });
+    expect(mergeFiles(m, b2)).toEqual(m);
   });
 });
 
