@@ -308,6 +308,16 @@ describe("review schedule", () => {
     const p = migrate({ 1: 3 });
     expect(isDue(p, 1, Date.UTC(2026, 0, 1))).toBe(true);
   });
+  it("counts from `r` when a state has one (restored by undo)", () => {
+    expect(reviewDueAt({ s: 3, t: 0, w: false, m: 0, at: 999_000_000, r: 1000 })).toBe(72_001_000);
+    expect(reviewDueAt({ s: 3, t: 0, w: false, m: 0, at: 999_000_000, r: 0 })).toBe(72_000_000);
+  });
+  it("a new answer drops `r`, so the review counts from the answer", () => {
+    const id = items[0].id;
+    const p: Progress = { [id]: { s: 3, t: 5, w: false, m: 0, at: 500, r: 100 } };
+    const res = [{ card: { item: items[0], target: "x" }, chosen: "x", correct: true }];
+    expect(applyResults(p, res, 1000)[id]).toEqual({ s: 4, t: 6, w: false, m: 0, at: 1000 });
+  });
   it("dueQueue lists only learned, due words, most overdue first", () => {
     const [a, b, c, d] = sec;
     const p: Progress = {

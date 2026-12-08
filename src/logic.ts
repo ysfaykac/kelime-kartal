@@ -31,6 +31,8 @@ export interface WordState {
   m: number;
   /** wall-clock ms of the last change; decides which copy wins when devices merge */
   at?: number;
+  /** wall-clock ms the review interval counts from, when it differs from `at`; only set by undoing a reset, dropped on the next answer */
+  r?: number;
 }
 
 /** item id -> state */
@@ -63,11 +65,11 @@ export const DAY_MS = 86_400_000;
 /** Due a little early, so "tomorrow" is not missed when studying at a slightly earlier hour. */
 export const REVIEW_SLACK_MS = 4 * 3_600_000;
 
-/** When a learned word is due for review (ms), or null if it is not learned. Derived from `at` and the level, no stored field. */
+/** When a learned word is due for review (ms), or null if it is not learned. Derived from `r ?? at` and the level, no stored due field. */
 export function reviewDueAt(st: WordState | undefined): number | null {
   if (!st || st.s < LEARN_STREAK) return null;
   const lvl = Math.min(st.s - LEARN_STREAK, REVIEW_DAYS.length - 1);
-  return (st.at ?? 0) + REVIEW_DAYS[lvl] * DAY_MS - REVIEW_SLACK_MS;
+  return (st.r ?? st.at ?? 0) + REVIEW_DAYS[lvl] * DAY_MS - REVIEW_SLACK_MS;
 }
 
 export const isDue = (p: Progress, id: number, now: number) => {
