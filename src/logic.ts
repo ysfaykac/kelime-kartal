@@ -148,13 +148,11 @@ export function queue(items: Item[], p: Progress, rng: Rng = Math.random): Item[
 }
 
 /**
- * Pick the cards for one round from the section's unlearned items.
+ * Pick cards from the pool, in order, up to `size`.
  * Guarantees the round is unambiguous: no right-side text is a valid
  * match for more than one left-side word.
  */
-export function buildRound(items: Item[], p: Progress, rng: Rng = Math.random): Card[] {
-  const size = roundSize(items, p);
-  const pool = queue(items, p, rng);
+function pickCards(pool: Item[], size: number, rng: Rng): Card[] {
   const cards: Card[] = [];
   const valid = new Map<number, Set<string>>();
   for (const item of pool) {
@@ -170,6 +168,17 @@ export function buildRound(items: Item[], p: Progress, rng: Rng = Math.random): 
     valid.set(item.id, v);
   }
   return cards;
+}
+
+/** Cards for one round from the section's unlearned items. */
+export function buildRound(items: Item[], p: Progress, rng: Rng = Math.random): Card[] {
+  const pool = queue(items, p, rng);
+  return pickCards(pool, roundSize(items, p), rng);
+}
+
+/** Cards for a review round: learned words that are due, across sections, most overdue first. */
+export function buildReviewRound(items: Item[], p: Progress, now: number, rng: Rng = Math.random): Card[] {
+  return pickCards(dueQueue(items, p, now), MAX_ROUND, rng);
 }
 
 /** Shuffled right-hand column for a round. */

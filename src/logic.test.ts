@@ -322,3 +322,25 @@ describe("review schedule", () => {
     expect(dueQueue(sec, {}, NOW)).toEqual([]);
   });
 });
+
+describe("buildReviewRound", () => {
+  const NOW = Date.UTC(2026, 0, 1);
+  it("is never ambiguous across sections, for many seeds", () => {
+    const all: Progress = {};
+    for (const i of items) all[i.id] = LEARNED;
+    for (let seed = 1; seed <= 30; seed++) {
+      const cards = buildReviewRound(items, all, NOW, seeded(seed));
+      expect(cards.length).toBeGreaterThan(0);
+      expect(cards.length).toBeLessThanOrEqual(MAX_ROUND);
+      for (const a of cards)
+        for (const b of cards)
+          if (a !== b) expect(validTargets(a.item).has(b.target.toLocaleLowerCase("en"))).toBe(false);
+      for (const c of cards) expect(isDue(all, c.item.id, NOW)).toBe(true);
+    }
+  });
+  it("is empty when nothing is due", () => {
+    expect(buildReviewRound(items, {}, NOW)).toEqual([]);
+    const fresh: Progress = { [items[0].id]: { ...LEARNED, at: NOW } };
+    expect(buildReviewRound([items[0]], fresh, NOW)).toEqual([]);
+  });
+});
