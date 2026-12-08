@@ -82,6 +82,7 @@ header.top .grow { display: grid; gap: 2px; }
   background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px;
   box-shadow: var(--shadow); transition: border-color 150ms var(--ease); }
 .section:not(:disabled):hover { border-color: var(--line-strong); }
+.section.review { margin-bottom: 16px; border-color: var(--accent); }
 .section.locked { background: transparent; box-shadow: none; color: var(--muted); }
 .section.locked .icon { color: var(--muted); }
 .body { flex: 1; min-width: 0; display: grid; gap: 4px; }

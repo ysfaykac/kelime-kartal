@@ -4,8 +4,10 @@ import { importRawKey, open, openWithKey, Sealed } from "./crypto";
 import { pushMerged, SyncConfig } from "./sync";
 import {
   applyResults,
+  buildReviewRound,
   buildRound,
   Card,
+  dueQueue,
   grade,
   isUnlocked,
   Item,
@@ -176,6 +178,7 @@ function renderHome() {
 function renderHomeScreen() {
   const learnedTotal = items.filter((i) => isLearned(progress, i.id)).length;
   const list = h("ol", { class: "sections" });
+  const due = dueCount();
   sections.forEach((s, idx) => {
     const st = sectionStats(bySection.get(s.id)!, progress);
     const open = openAll || isUnlocked(sections, idx, bySection, progress);
@@ -218,6 +221,21 @@ function renderHomeScreen() {
       ),
       h("button", { class: "btn", onclick: renderSearch }, icon("search"), "Ara"),
     ),
+    ...[
+      due
+        ? h(
+            "button",
+            { class: "section review", onclick: startReview },
+            h(
+              "span",
+              { class: "body" },
+              h("span", { class: "meta" }, "Tekrar"),
+              h("span", { class: "title" }, `${due} kelime tekrar bekliyor`),
+            ),
+            h("span", { class: "count" }, String(due)),
+          )
+        : null,
+    ].filter((n): n is HTMLElement => n !== null),
     list,
     h(
       "footer",
@@ -291,6 +309,24 @@ function sectionCtx(s: Section): RoundCtx {
     nextLabel: () => (sectionStats(bySection.get(s.id)!, progress).done ? "Bölümü bitir" : "Devam"),
     next: () => startSection(s),
   };
+}
+
+const dueCount = () => dueQueue(items, progress, Date.now()).length;
+function reviewCtx(): RoundCtx {
+  return {
+    meta: "Tekrar",
+    title: "Öğrenilen kelimeler",
+    count: () => String(dueCount()),
+    detail: () => (dueCount() ? `${dueCount()} kelime tekrar bekliyor` : "Tekrar bekleyen kelime kalmadı"),
+    nextLabel: () => (dueCount() ? "Devam" : "Tekrarı bitir"),
+    next: startReview,
+  };
+}
+/** One review round from learned words that are due, across all sections; home when none are left. */
+function startReview() {
+  const cards = buildReviewRound(items, progress, Date.now());
+  if (!cards.length) return renderHome();
+  renderRound(reviewCtx(), cards);
 }
 
 /** Drop zone at the top of the round screen: drag a word onto it to see its Turkish meaning. */
