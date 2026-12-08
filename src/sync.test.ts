@@ -5,8 +5,13 @@ import { classifySyncError, pull, pushMerged, retryDelay, SyncConfig, SyncError 
 const cfg: SyncConfig = { repo: "owner/repo", path: "progress.json", token: "test-token" };
 const URL_ = "https://api.github.com/repos/owner/repo/contents/progress.json";
 let fetchMock: ReturnType<typeof vi.fn>;
+const waits: number[] = [];
+const noWait = async (ms: number) => {
+  waits.push(ms);
+};
 
 beforeEach(() => {
+  waits.length = 0;
   fetchMock = vi.fn(async () => {
     throw new Error("unexpected fetch call");
   });
@@ -171,8 +176,13 @@ describe("pushMerged", () => {
       .mockResolvedValueOnce(status(code))
       .mockResolvedValueOnce(got(remote2, "sha2"))
       .mockResolvedValueOnce(status(200));
-    const res = await pushMerged(cfg, local);
+    const res = await pushMerged(cfg, local, noWait);
     expect(fetchMock.mock.calls.length).toBe(4);
+    expect(waits.length).toBe(1);
+    for (const w of waits) {
+      expect(w).toBeGreaterThanOrEqual(250);
+      expect(w).toBeLessThan(750);
+    }
     expect(sentBody(3).sha).toBe("sha2");
     const expected = { v: 1, resetAt: 0, words: { 1: st(2, 200), 2: st(1, 50), 3: st(3, 300) } };
     expect(res).toEqual(expected);
@@ -183,11 +193,16 @@ describe("pushMerged", () => {
     for (let n = 1; n <= 3; n++) {
       fetchMock.mockResolvedValueOnce(got(remote, `sha${n}`)).mockResolvedValueOnce(status(409));
     }
-    const e = await caught(pushMerged(cfg, local));
+    const e = await caught(pushMerged(cfg, local, noWait));
     expect(e).toBeInstanceOf(SyncError);
     expect(e.message).toBe("GitHub conflict");
     expect(e.status).toBe(0);
     expect(fetchMock.mock.calls.length).toBe(6);
+    expect(waits.length).toBe(2);
+    for (const w of waits) {
+      expect(w).toBeGreaterThanOrEqual(250);
+      expect(w).toBeLessThan(750);
+    }
   });
 
   it("does not retry a 401 on PUT", async () => {
@@ -196,6 +211,12 @@ describe("pushMerged", () => {
     expect(e).toBeInstanceOf(SyncError);
     expect(e.status).toBe(401);
     expect(fetchMock.mock.calls.length).toBe(2);
+  });
+
+  it("does not wait on a non-conflict error", async () => {
+    fetchMock.mockResolvedValueOnce(got(remote, "sha1")).mockResolvedValueOnce(status(401));
+    await expect(pushMerged(cfg, local, noWait)).rejects.toBeInstanceOf(SyncError);
+    expect(waits.length).toBe(0);
   });
 
   it("does not retry when the GET fails, even with 409", async () => {

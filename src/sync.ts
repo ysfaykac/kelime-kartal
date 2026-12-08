@@ -102,11 +102,22 @@ async function put(cfg: SyncConfig, file: ProgressFile, sha: string | null) {
   if (!res.ok) throw httpError(res);
 }
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+// Short random pause between conflict retries so two devices do not collide in lockstep.
+export function conflictWaitMs(): number {
+  return 250 + Math.floor(Math.random() * 500);
+}
+
 /**
  * Merge the local copy into the repo and return what is stored there now.
  * Retries when another device wrote in between (sha conflict).
  */
-export async function pushMerged(cfg: SyncConfig, local: ProgressFile): Promise<ProgressFile> {
+export async function pushMerged(
+  cfg: SyncConfig,
+  local: ProgressFile,
+  wait: (ms: number) => Promise<void> = sleep,
+): Promise<ProgressFile> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const remote = await pull(cfg);
     const merged = mergeFiles(remote.file, local);
@@ -116,6 +127,7 @@ export async function pushMerged(cfg: SyncConfig, local: ProgressFile): Promise<
     } catch (e) {
       const status = e instanceof SyncError ? e.status : 0;
       if (status !== 409 && status !== 422) throw e;
+      if (attempt < 2) await wait(conflictWaitMs());
     }
   }
   throw new SyncError("GitHub conflict", 0, "conflict");
