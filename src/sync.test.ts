@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyFile, ProgressFile } from "./logic";
-import { pull, pushMerged, SyncConfig, SyncError } from "./sync";
+import { classifySyncError, pull, pushMerged, retryDelay, SyncConfig, SyncError } from "./sync";
 
 const cfg: SyncConfig = { repo: "owner/repo", path: "progress.json", token: "test-token" };
 const URL_ = "https://api.github.com/repos/owner/repo/contents/progress.json";
@@ -114,6 +114,29 @@ describe("pull", () => {
     expect(e).toBeInstanceOf(SyncError);
     expect(e).toMatchObject(corrupt);
   });
+
+  const limited = (code: number, headers: Record<string, string>) =>
+    new Response("{}", { status: code, headers });
+
+  it("marks a 403 with x-ratelimit-remaining 0 as limit", async () => {
+    fetchMock.mockResolvedValueOnce(limited(403, { "x-ratelimit-remaining": "0" }));
+    expect(await caught(pull(cfg))).toMatchObject({ status: 403, kind: "limit" });
+  });
+
+  it("marks a 403 with retry-after as limit", async () => {
+    fetchMock.mockResolvedValueOnce(limited(403, { "retry-after": "60" }));
+    expect(await caught(pull(cfg))).toMatchObject({ status: 403, kind: "limit" });
+  });
+
+  it("marks a 429 as limit", async () => {
+    fetchMock.mockResolvedValueOnce(status(429));
+    expect(await caught(pull(cfg))).toMatchObject({ status: 429, kind: "limit" });
+  });
+
+  it("keeps a plain 403 as http", async () => {
+    fetchMock.mockResolvedValueOnce(status(403));
+    expect(await caught(pull(cfg))).toMatchObject({ status: 403, kind: "http" });
+  });
 });
 
 describe("pushMerged", () => {
@@ -188,5 +211,48 @@ describe("pushMerged", () => {
     const e = await caught(pushMerged(cfg, local));
     expect(e).toBeInstanceOf(TypeError);
     expect(fetchMock.mock.calls.length).toBe(1);
+  });
+
+  it("marks a rate-limited 403 on PUT as limit", async () => {
+    fetchMock
+      .mockResolvedValueOnce(got(remote, "sha1"))
+      .mockResolvedValueOnce(
+        new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } }),
+      );
+    const e = await caught(pushMerged(cfg, local));
+    expect(e).toMatchObject({ status: 403, kind: "limit" });
+    expect(fetchMock.mock.calls.length).toBe(2);
+  });
+});
+
+describe("classifySyncError", () => {
+  it.each([
+    ["TypeError", new TypeError("fetch failed"), "retry"],
+    ["plain Error", new Error("boom"), "retry"],
+    ["500", new SyncError("GitHub 500", 500), "retry"],
+    ["502", new SyncError("GitHub 502", 502), "retry"],
+    ["503", new SyncError("GitHub 503", 503), "retry"],
+    ["408", new SyncError("GitHub 408", 408), "retry"],
+    ["429 limit", new SyncError("GitHub 429", 429, "limit"), "retry"],
+    ["403 limit", new SyncError("GitHub 403", 403, "limit"), "retry"],
+    ["conflict", new SyncError("GitHub conflict", 0, "conflict"), "retry"],
+    ["401", new SyncError("GitHub 401", 401), "auth"],
+    ["403", new SyncError("GitHub 403", 403), "auth"],
+    ["404", new SyncError("GitHub 404", 404), "auth"],
+    ["corrupt", new SyncError("Bad progress file", 0, "corrupt"), "corrupt"],
+    ["400", new SyncError("GitHub 400", 400), "other"],
+    ["409 on GET", new SyncError("GitHub 409", 409), "other"],
+  ])("%s -> %s", (_name, err, expected) => {
+    expect(classifySyncError(err)).toBe(expected);
+  });
+});
+
+describe("retryDelay", () => {
+  it("backs off 5, 15, 60 seconds then stops", () => {
+    expect(retryDelay(0)).toBe(5000);
+    expect(retryDelay(1)).toBe(15000);
+    expect(retryDelay(2)).toBe(60000);
+    expect(retryDelay(3)).toBeNull();
+    expect(retryDelay(10)).toBeNull();
   });
 });

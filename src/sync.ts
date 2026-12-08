@@ -24,6 +24,34 @@ export class SyncError extends Error {
   }
 }
 
+// GitHub signals rate limits with 429, or 403 plus these headers (exposed via CORS).
+function httpError(res: Response): SyncError {
+  const limited =
+    res.status === 429 ||
+    (res.status === 403 &&
+      (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after")));
+  return new SyncError(`GitHub ${res.status}`, res.status, limited ? "limit" : "http");
+}
+
+export type SyncProblem = "retry" | "auth" | "corrupt" | "other";
+
+// Decide what a failed sync means: retry later, token needs renewing, remote file is broken, or other.
+export function classifySyncError(e: unknown): SyncProblem {
+  if (!(e instanceof SyncError)) return "retry"; // network failure; backoff is bounded anyway
+  if (e.kind === "corrupt") return "corrupt";
+  if (e.kind === "limit" || e.kind === "conflict") return "retry";
+  // A fine-grained PAT hides a repo it cannot reach behind 404 (a GET 404 is not an error).
+  if (e.status === 401 || e.status === 403 || e.status === 404) return "auth";
+  if (e.status === 408 || e.status >= 500) return "retry";
+  return "other";
+}
+
+// Waits before automatic retries after a transient failure; null means stop retrying.
+export const RETRY_DELAYS_MS = [5000, 15000, 60000];
+export function retryDelay(n: number): number | null {
+  return RETRY_DELAYS_MS[n] ?? null;
+}
+
 async function api(cfg: SyncConfig, init: RequestInit = {}) {
   const res = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/${cfg.path}`, {
     ...init,
@@ -41,7 +69,7 @@ async function api(cfg: SyncConfig, init: RequestInit = {}) {
 export async function pull(cfg: SyncConfig): Promise<Remote> {
   const res = await api(cfg);
   if (res.status === 404) return { file: emptyFile(), sha: null };
-  if (!res.ok) throw new SyncError(`GitHub ${res.status}`, res.status);
+  if (!res.ok) throw httpError(res);
   let body: { sha: string };
   let parsed: ProgressFile;
   try {
@@ -71,7 +99,7 @@ async function put(cfg: SyncConfig, file: ProgressFile, sha: string | null) {
       ...(sha ? { sha } : {}),
     }),
   });
-  if (!res.ok) throw new SyncError(`GitHub ${res.status}`, res.status);
+  if (!res.ok) throw httpError(res);
 }
 
 /**
@@ -90,5 +118,5 @@ export async function pushMerged(cfg: SyncConfig, local: ProgressFile): Promise<
       if (status !== 409 && status !== 422) throw e;
     }
   }
-  throw new SyncError("GitHub conflict");
+  throw new SyncError("GitHub conflict", 0, "conflict");
 }
