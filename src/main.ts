@@ -10,12 +10,12 @@ import {
   isUnlocked,
   Item,
   isLearned,
-  isMissed,
   mergeFiles,
   migrate,
   Progress,
   rightColumn,
   Section,
+  sectionProgress,
   sectionStats,
 } from "./logic";
 
@@ -148,11 +148,20 @@ function show(...nodes: HTMLElement[]) {
   window.scrollTo(0, 0);
 }
 
-const missedIn = (s: Section) => bySection.get(s.id)!.filter((i) => isMissed(progress, i.id)).length;
-function countText(s: Section) {
-  const st = sectionStats(bySection.get(s.id)!, progress);
-  const missed = missedIn(s);
-  return `${st.learned}/${st.total}` + (missed ? ` · ${missed} hatalı` : "");
+/** "%26" — share of the section, where each right answer counts a third of a word */
+function percentText(s: Section) {
+  return `%${Math.round(sectionProgress(bySection.get(s.id)!, progress).share * 100)}`;
+}
+/** "0 öğrenildi · 86 öğreniliyor · 25 hatalı" (zero parts left out, except "öğrenildi") */
+function detailText(s: Section) {
+  const r = sectionProgress(bySection.get(s.id)!, progress);
+  return [
+    `${r.learned}/${r.total} öğrenildi`,
+    r.onTheWay ? `${r.onTheWay} öğreniliyor` : "",
+    r.missed ? `${r.missed} hatalı` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 const sectionMeta = (s: Section) =>
@@ -170,7 +179,7 @@ function renderHomeScreen() {
   sections.forEach((s, idx) => {
     const st = sectionStats(bySection.get(s.id)!, progress);
     const open = openAll || isUnlocked(sections, idx, bySection, progress);
-    const pct = Math.round((st.learned / st.total) * 100);
+    const pct = Math.round(sectionProgress(bySection.get(s.id)!, progress).share * 100);
     list.append(
       h(
         "li",
@@ -188,8 +197,9 @@ function renderHomeScreen() {
             h("span", { class: "meta" }, sectionMeta(s)),
             h("span", { class: "title" }, s.name),
             h("span", { class: "bar" }, h("span", { style: `width:${pct}%` })),
+            open && pct > 0 ? h("span", { class: "detail" }, detailText(s)) : null,
           ),
-          open ? h("span", { class: "count" }, countText(s)) : icon("lock"),
+          open ? h("span", { class: "count" }, percentText(s)) : icon("lock"),
         ),
       ),
     );
@@ -387,6 +397,7 @@ function renderRound(s: Section, cards: Card[]) {
   const dict = makeDictionary();
   const timer = h("div", { class: "timer", hidden: true });
   const count = h("span", { class: "count" });
+  const detail = h("p", { class: "meta" });
   const hint = h("p", { class: "muted small hint" });
   const rows = h("div", { class: "rows" });
   const actions = h("div", { class: "actions" });
@@ -462,7 +473,8 @@ function renderRound(s: Section, cards: Card[]) {
     );
 
     flipFrom(rows, before);
-    count.textContent = countText(s);
+    count.textContent = percentText(s);
+    detail.textContent = detailText(s);
     hint.textContent = verdict
       ? "Bir kelimeyi sözlüğe sürükleyip Türkçesine bakabilirsin"
       : "Bir parçayı karşı taraftaki eşinin üzerine sürükle";
@@ -517,7 +529,7 @@ function renderRound(s: Section, cards: Card[]) {
       "header",
       { class: "top" },
       h("button", { class: "btn icon-only", "aria-label": "Bölümler", onclick: renderHome }, icon("back")),
-      h("div", { class: "grow" }, h("p", { class: "meta" }, sectionMeta(s)), h("h2", {}, s.name)),
+      h("div", { class: "grow" }, h("p", { class: "meta" }, sectionMeta(s)), h("h2", {}, s.name), detail),
       count,
     ),
     timer,

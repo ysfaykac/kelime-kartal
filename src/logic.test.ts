@@ -16,6 +16,7 @@ import {
   MIN_ROUND,
   Progress,
   roundSize,
+  sectionProgress,
   Section,
   validTargets,
 } from "./logic";
@@ -153,5 +154,20 @@ describe("mergeFiles", () => {
     const old = { v: 1 as const, resetAt: 0, words: { 1: st(3, 100), 2: st(1, 300) } };
     const reset = { v: 1 as const, resetAt: 200, words: {} };
     expect(mergeFiles(old, reset)).toEqual({ v: 1, resetAt: 200, words: { 2: st(1, 300) } });
+  });
+});
+
+describe("sectionProgress", () => {
+  const sec = bySection.get(sections[0].id)!;
+  it("counts every right answer toward the share", () => {
+    const [a, b, c] = sec;
+    const p: Progress = {
+      [a.id]: { s: 1, t: 1, w: false, m: 0 },
+      [b.id]: { s: 0, t: 2, w: true, m: 1 },
+      [c.id]: { s: LEARN_STREAK, t: 3, w: false, m: 0 },
+    };
+    const r = sectionProgress(sec, p);
+    expect([r.learned, r.onTheWay, r.missed, r.fresh]).toEqual([1, 1, 1, sec.length - 3]);
+    expect(r.share).toBeCloseTo((1 + LEARN_STREAK) / (sec.length * LEARN_STREAK));
   });
 });

@@ -69,6 +69,25 @@ export function sectionStats(items: Item[], p: Progress) {
   return { learned, total: items.length, done: learned === items.length };
 }
 
+/**
+ * Finer progress for display: words learned, on the way (last answer right,
+ * streak not yet full), missed (last answer wrong) and never shown, plus a
+ * share where each word counts streak/LEARN_STREAK, so every right answer moves it.
+ */
+export function sectionProgress(items: Item[], p: Progress) {
+  let learned = 0, onTheWay = 0, missed = 0, fresh = 0, points = 0;
+  for (const i of items) {
+    const st = p[i.id];
+    if (!st) fresh++;
+    else if (st.s >= LEARN_STREAK) learned++;
+    else if (st.w) missed++;
+    else onTheWay++;
+    points += Math.min(st?.s ?? 0, LEARN_STREAK);
+  }
+  const total = items.length;
+  return { learned, onTheWay, missed, fresh, total, share: total ? points / (total * LEARN_STREAK) : 1 };
+}
+
 /** Round size grows from MIN_ROUND to MAX_ROUND as the section gets learned. */
 export function roundSize(items: Item[], p: Progress): number {
   const { learned, total } = sectionStats(items, p);
