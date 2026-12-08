@@ -691,6 +691,7 @@ function renderDone(s: Section) {
         {
           class: "btn",
           onclick: () => {
+            if (!confirm(`"${s.name}" bölümündeki ilerleme silinsin mi?`)) return;
             // overwrite instead of delete, so the reset wins when devices merge
             const now = Date.now();
             for (const i of bySection.get(s.id)!) progress[i.id] = { s: 0, t: 0, w: false, m: 0, at: now };
