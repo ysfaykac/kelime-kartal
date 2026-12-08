@@ -68,24 +68,51 @@ describe("pull", () => {
     expect(e).toMatchObject({ status: code });
   });
 
-  // Current behavior; F-004 may wrap this in SyncError — update this test then.
-  it("lets a bad-JSON payload escape as SyntaxError, not SyncError", async () => {
+  const corrupt = { status: 0, kind: "corrupt" };
+
+  it("wraps a bad-JSON payload in SyncError (corrupt)", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ content: btoa("not json"), sha: "x" }), { status: 200 }),
     );
     const e = await caught(pull(cfg));
-    expect(e).toBeInstanceOf(SyntaxError);
-    expect(e).not.toBeInstanceOf(SyncError);
+    expect(e).toBeInstanceOf(SyncError);
+    expect(e).toMatchObject(corrupt);
   });
 
-  // Current behavior; F-004 may wrap this in SyncError — update this test then.
-  it("lets invalid base64 escape as a non-SyncError", async () => {
+  it("wraps invalid base64 in SyncError (corrupt)", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ content: "not base64!!", sha: "x" }), { status: 200 }),
     );
     const e = await caught(pull(cfg));
-    expect(e).not.toBeInstanceOf(SyncError);
-    expect(e.name).toBe("InvalidCharacterError");
+    expect(e).toBeInstanceOf(SyncError);
+    expect(e).toMatchObject(corrupt);
+  });
+
+  it("wraps a non-JSON 200 body in SyncError (corrupt)", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 200 }));
+    const e = await caught(pull(cfg));
+    expect(e).toBeInstanceOf(SyncError);
+    expect(e).toMatchObject(corrupt);
+  });
+
+  it.each(["null", "5", '"x"'])("rejects non-object content %s as corrupt", async (v) => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ content: btoa(v), sha: "x" }), { status: 200 }),
+    );
+    const e = await caught(pull(cfg));
+    expect(e).toBeInstanceOf(SyncError);
+    expect(e).toMatchObject(corrupt);
+  });
+
+  it("rejects a words field that is not an object as corrupt", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ content: btoa(JSON.stringify({ words: "x" })), sha: "x" }), {
+        status: 200,
+      }),
+    );
+    const e = await caught(pull(cfg));
+    expect(e).toBeInstanceOf(SyncError);
+    expect(e).toMatchObject(corrupt);
   });
 });
 

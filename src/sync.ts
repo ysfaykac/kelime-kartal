@@ -18,6 +18,7 @@ export class SyncError extends Error {
   constructor(
     message: string,
     readonly status = 0,
+    readonly kind: "http" | "limit" | "conflict" | "corrupt" = "http",
   ) {
     super(message);
   }
@@ -41,9 +42,22 @@ export async function pull(cfg: SyncConfig): Promise<Remote> {
   const res = await api(cfg);
   if (res.status === 404) return { file: emptyFile(), sha: null };
   if (!res.ok) throw new SyncError(`GitHub ${res.status}`, res.status);
-  const body = await res.json();
-  const text = atob(String(body.content).replace(/\n/g, ""));
-  const parsed = JSON.parse(text) as ProgressFile;
+  let body: { sha: string };
+  let parsed: ProgressFile;
+  try {
+    body = await res.json();
+    parsed = JSON.parse(atob(String((body as { content?: unknown }).content).replace(/\n/g, "")));
+  } catch {
+    throw new SyncError("Bad progress file", 0, "corrupt");
+  }
+  const words = (parsed as { words?: unknown } | null)?.words;
+  if (
+    parsed === null ||
+    typeof parsed !== "object" ||
+    (words !== undefined && (words === null || typeof words !== "object"))
+  ) {
+    throw new SyncError("Bad progress file", 0, "corrupt");
+  }
   return { file: { ...emptyFile(), ...parsed }, sha: body.sha };
 }
 
