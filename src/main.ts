@@ -14,7 +14,10 @@ import {
   isLearned,
   mergeFiles,
   migrate,
+  parseBackup,
   Progress,
+  restoreBackup,
+  ResetBackup,
   rightColumn,
   Section,
   sectionProgress,
@@ -57,6 +60,10 @@ function loadProgress(): Progress {
 }
 const KEY_RESET = "kk.resetAt.v1";
 let progress = loadProgress();
+/** progress saved by the last "reset all" on this device, kept until undone or replaced */
+const KEY_BACKUP = "kk.backup.v1";
+let backup: ResetBackup | null = parseBackup(localStorage.getItem(KEY_BACKUP));
+let undoing = false;
 let resetAt = Number(localStorage.getItem(KEY_RESET) ?? 0);
 let openAll = localStorage.getItem(KEY_OPEN_ALL) === "1";
 
@@ -208,6 +215,28 @@ function renderHome() {
   onHome = true;
 }
 
+/**
+ * Put the backed-up progress back. Sync first, so answers given on another device
+ * after the reset are pulled in and kept by restoreBackup instead of being overwritten.
+ */
+async function undoReset() {
+  if (undoing) return;
+  undoing = true;
+  try {
+    await Promise.race([sync(), new Promise((r) => setTimeout(r, 6000))]);
+    const b = backup;
+    if (!b) return;
+    const f = restoreBackup({ v: 1, resetAt, words: progress }, b, Date.now());
+    progress = f.words;
+    backup = null;
+    localStorage.removeItem(KEY_BACKUP);
+    saveProgress();
+    if (onHome) renderHome();
+  } finally {
+    undoing = false;
+  }
+}
+
 function renderHomeScreen() {
   const learnedTotal = items.filter((i) => isLearned(progress, i.id)).length;
   const list = h("ol", { class: "sections" });
@@ -255,6 +284,14 @@ function renderHomeScreen() {
       h("button", { class: "btn", onclick: renderSearch }, icon("search"), "Ara"),
     ),
     ...[
+      backup
+        ? h(
+            "p",
+            { class: "muted small" },
+            "İlerleme sıfırlandı · ",
+            h("button", { class: "link", onclick: undoReset }, "Geri al"),
+          )
+        : null,
       due
         ? h(
             "button",
@@ -293,8 +330,14 @@ function renderHomeScreen() {
           class: "link danger",
           onclick: () => {
             if (confirm("Tüm ilerleme silinsin mi?")) {
+              const now = Date.now();
+              // an empty second reset must not wipe the earlier backup
+              if (Object.keys(progress).length > 0) {
+                backup = { takenAt: now, words: progress };
+                localStorage.setItem(KEY_BACKUP, JSON.stringify(backup));
+              }
               progress = {};
-              resetAt = Date.now();
+              resetAt = now;
               saveProgress();
               renderHome();
             }
