@@ -3,6 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   applyResults,
   buildRound,
+  buildReviewRound,
+  dueQueue,
+  isDue,
+  reviewDueAt,
+  DAY_MS,
+  REVIEW_DAYS,
+  REVIEW_SLACK_MS,
   grade,
   isLearned,
   isMissed,
@@ -236,5 +243,47 @@ describe("sectionProgress", () => {
     const r = sectionProgress(sec, p);
     expect([r.learned, r.onTheWay, r.missed, r.fresh]).toEqual([1, 1, 1, sec.length - 3]);
     expect(r.share).toBeCloseTo((1 + LEARN_STREAK) / (sec.length * LEARN_STREAK));
+  });
+});
+
+describe("review schedule", () => {
+  const sec = bySection.get(sections[3].id)!;
+  const NOW = 300_000_000;
+  it("is null for words that are not learned yet", () => {
+    expect(reviewDueAt({ s: 2, t: 0, w: false, m: 0, at: 1000 })).toBeNull();
+    expect(reviewDueAt(undefined)).toBeNull();
+  });
+  it("first review comes a day (minus slack) after learning", () => {
+    expect(reviewDueAt({ s: 3, t: 0, w: false, m: 0, at: 1000 })).toBe(72_001_000);
+  });
+  it("is due exactly at the due time, not a millisecond before", () => {
+    const p: Progress = { 1: { s: 3, t: 0, w: false, m: 0, at: 1000 } };
+    expect(isDue(p, 1, 72_000_999)).toBe(false);
+    expect(isDue(p, 1, 72_001_000)).toBe(true);
+    expect(isDue(p, 2, 1e15)).toBe(false);
+  });
+  it("intervals grow with the level and stop at the last one", () => {
+    expect(REVIEW_DAYS).toEqual([1, 3, 7, 21, 60]);
+    expect(reviewDueAt({ s: 4, t: 0, w: false, m: 0, at: 0 })).toBe(244_800_000);
+    expect(reviewDueAt({ s: 7, t: 0, w: false, m: 0, at: 0 })).toBe(5_169_600_000);
+    expect(reviewDueAt({ s: 20, t: 0, w: false, m: 0, at: 0 })).toBe(5_169_600_000);
+    expect(DAY_MS - REVIEW_SLACK_MS).toBe(72_000_000);
+  });
+  it("a v1 state without `at` is due at once", () => {
+    const p = migrate({ 1: 3 });
+    expect(isDue(p, 1, Date.UTC(2026, 0, 1))).toBe(true);
+  });
+  it("dueQueue lists only learned, due words, most overdue first", () => {
+    const [a, b, c, d] = sec;
+    const p: Progress = {
+      [a.id]: { s: 4, t: 1, w: false, m: 0, at: 0 },
+      [b.id]: { s: 3, t: 2, w: false, m: 0, at: 0 },
+      [c.id]: { s: 3, t: 3, w: false, m: 0, at: NOW },
+      [d.id]: { s: 1, t: 4, w: false, m: 0, at: 0 },
+    };
+    expect(dueQueue(sec, p, NOW).map((i) => i.id)).toEqual([b.id, a.id]);
+  });
+  it("dueQueue is empty when nothing is learned", () => {
+    expect(dueQueue(sec, {}, NOW)).toEqual([]);
   });
 });

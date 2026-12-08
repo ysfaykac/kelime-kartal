@@ -21,7 +21,7 @@ export interface Section {
 
 /** Learning state of one word. Missing = never shown. */
 export interface WordState {
-  /** correct answers in a row */
+  /** correct answers in a row; above LEARN_STREAK it is the review level */
   s: number;
   /** tick (global answer counter) when last answered; orders the review queue */
   t: number;
@@ -56,6 +56,31 @@ export type Rng = () => number;
 
 export const isLearned = (p: Progress, id: number) => (p[id]?.s ?? 0) >= LEARN_STREAK;
 export const isMissed = (p: Progress, id: number) => !!p[id]?.w && !isLearned(p, id);
+
+/** Review intervals in days, by level (streak above LEARN_STREAK); the last one repeats forever. */
+export const REVIEW_DAYS = [1, 3, 7, 21, 60];
+export const DAY_MS = 86_400_000;
+/** Due a little early, so "tomorrow" is not missed when studying at a slightly earlier hour. */
+export const REVIEW_SLACK_MS = 4 * 3_600_000;
+
+/** When a learned word is due for review (ms), or null if it is not learned. Derived from `at` and the level, no stored field. */
+export function reviewDueAt(st: WordState | undefined): number | null {
+  if (!st || st.s < LEARN_STREAK) return null;
+  const lvl = Math.min(st.s - LEARN_STREAK, REVIEW_DAYS.length - 1);
+  return (st.at ?? 0) + REVIEW_DAYS[lvl] * DAY_MS - REVIEW_SLACK_MS;
+}
+
+export const isDue = (p: Progress, id: number, now: number) => {
+  const d = reviewDueAt(p[id]);
+  return d !== null && now >= d;
+};
+
+/** Learned words whose review is due, most overdue first (ties: answered longest ago first). */
+export function dueQueue(items: Item[], p: Progress, now: number): Item[] {
+  return items
+    .filter((i) => isDue(p, i.id, now))
+    .sort((a, b) => reviewDueAt(p[a.id])! - reviewDueAt(p[b.id])! || p[a.id].t - p[b.id].t);
+}
 
 const norm = (s: string) => s.trim().toLocaleLowerCase("en");
 
