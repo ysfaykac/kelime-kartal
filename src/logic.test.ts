@@ -8,6 +8,8 @@ import {
   dueQueue,
   isDue,
   reviewDueAt,
+  restoreBackup,
+  parseBackup,
   DAY_MS,
   REVIEW_DAYS,
   REVIEW_SLACK_MS,
@@ -352,5 +354,94 @@ describe("buildReviewRound", () => {
     expect(buildReviewRound(items, {}, NOW)).toEqual([]);
     const fresh: Progress = { [items[0].id]: { ...LEARNED, at: NOW } };
     expect(buildReviewRound([items[0]], fresh, NOW)).toEqual([]);
+  });
+});
+
+describe("restoreBackup", () => {
+  const backup = {
+    takenAt: 1000,
+    words: {
+      1: { s: 5, t: 7, w: false, m: 1, at: 400 },
+      2: { s: 1, t: 8, w: true, m: 2, at: 600 },
+      3: { s: 3, t: 9, w: false, m: 0, at: 700 },
+    } as Progress,
+  };
+  const current = { v: 1 as const, resetAt: 1000, words: { 3: { s: 1, t: 1, w: false, m: 0, at: 1500 } } as Progress };
+  const restored = restoreBackup(current, backup, 2000);
+
+  it("puts backed-up words back above the reset, keeping `t` and the old `at` as `r`", () => {
+    expect(restored).toEqual({
+      v: 1,
+      resetAt: 1000,
+      words: {
+        1: { s: 5, t: 7, w: false, m: 1, at: 2000, r: 400 },
+        2: { s: 1, t: 8, w: true, m: 2, at: 2000, r: 600 },
+        3: { s: 1, t: 1, w: false, m: 0, at: 1500 },
+      },
+    });
+  });
+  it("keeps a word answered after the reset", () => {
+    expect(restored.words[3]).toEqual(current.words[3]);
+    expect(Object.keys(current.words)).toEqual(["3"]);
+  });
+  it("keeps the review date of a restored word", () => {
+    expect(reviewDueAt(restored.words[1])).toBe(reviewDueAt(backup.words[1]));
+    expect(reviewDueAt(restored.words[1])).toBe(590_400_400);
+  });
+  it("restored words survive a merge with the reset remote and with a stale device, in either order", () => {
+    const remote = { v: 1 as const, resetAt: 1000, words: {} };
+    const stale = { v: 1 as const, resetAt: 0, words: { 1: { s: 2, t: 3, w: false, m: 0, at: 300 } } };
+    expect(mergeFiles(remote, restored)).toEqual(restored);
+    expect(mergeFiles(restored, remote)).toEqual(restored);
+    expect(mergeFiles(stale, restored)).toEqual(restored);
+    expect(mergeFiles(restored, stale)).toEqual(restored);
+  });
+  it("stamps above the reset even when the clock is behind", () => {
+    const r = restoreBackup(
+      { v: 1, resetAt: 1000, words: {} },
+      { takenAt: 1000, words: { 1: { s: 1, t: 1, w: false, m: 0, at: 400 } } },
+      500,
+    );
+    expect(r.words[1]).toEqual({ s: 1, t: 1, w: false, m: 0, at: 1001, r: 400 });
+    expect(mergeFiles(r, emptyFile()).words[1].at).toBe(1001);
+  });
+  it("a v1 state without `at` comes back due at once", () => {
+    const now = Date.UTC(2026, 0, 1);
+    const w = restoreBackup({ v: 1, resetAt: 1000, words: {} }, { takenAt: 1000, words: migrate({ 1: 3 }) }, now).words;
+    expect(w[1]).toEqual({ s: 3, t: 0, w: false, m: 0, at: now, r: 0 });
+    expect(isDue(w, 1, now)).toBe(true);
+  });
+  it("a second reset and undo keeps the first review base", () => {
+    const again = restoreBackup(
+      { v: 1, resetAt: 3000, words: {} },
+      { takenAt: 3000, words: { 1: restored.words[1] } },
+      4000,
+    );
+    expect(again.words[1]).toEqual({ s: 5, t: 7, w: false, m: 1, at: 4000, r: 400 });
+  });
+  it("overwrites a current entry that is not newer than the reset", () => {
+    const r = restoreBackup(
+      { v: 1, resetAt: 0, words: { 1: { s: 0, t: 0, w: false, m: 0, at: 1000 } } },
+      { takenAt: 1000, words: { 1: { s: 4, t: 6, w: false, m: 0, at: 800 } } },
+      2000,
+    );
+    expect(r.words[1]).toEqual({ s: 4, t: 6, w: false, m: 0, at: 2000, r: 800 });
+  });
+});
+
+describe("parseBackup", () => {
+  it("returns null for missing, broken or empty input", () => {
+    expect(parseBackup(null)).toBeNull();
+    expect(parseBackup("x")).toBeNull();
+    expect(parseBackup('{"takenAt":5}')).toBeNull();
+    expect(parseBackup('{"takenAt":"5","words":{}}')).toBeNull();
+    expect(parseBackup('{"takenAt":5,"words":null}')).toBeNull();
+    expect(parseBackup('{"takenAt":5,"words":{}}')).toBeNull();
+  });
+  it("reads a valid backup", () => {
+    expect(parseBackup('{"takenAt":5,"words":{"1":{"s":1,"t":2,"w":false,"m":0,"at":3}}}')).toEqual({
+      takenAt: 5,
+      words: { 1: { s: 1, t: 2, w: false, m: 0, at: 3 } },
+    });
   });
 });

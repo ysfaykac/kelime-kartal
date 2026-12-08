@@ -257,3 +257,44 @@ export function mergeFiles(a: ProgressFile, b: ProgressFile): ProgressFile {
   }
   return { v: 1, resetAt, words };
 }
+
+/** Progress saved on this device just before "reset all", so the reset can be undone. */
+export interface ResetBackup {
+  /** the resetAt value written by that reset */
+  takenAt: number;
+  words: Progress;
+}
+
+/**
+ * Put backed-up words back after a reset (see notes.md "Progress sync"). Words
+ * answered after the reset are kept. Restored words get an `at` above resetAt so
+ * they win merges, and keep their old review base in `r`.
+ */
+export function restoreBackup(current: ProgressFile, backup: ResetBackup, now: number): ProgressFile {
+  const stamp = Math.max(now, current.resetAt + 1, backup.takenAt + 1);
+  const words: Progress = { ...current.words };
+  for (const [k, old] of Object.entries(backup.words)) {
+    const cur = current.words[+k];
+    if (cur && (cur.at ?? 0) > backup.takenAt) continue;
+    words[+k] = { ...old, at: stamp, r: old.r ?? old.at ?? 0 };
+  }
+  return { v: 1, resetAt: current.resetAt, words };
+}
+
+/** Read a stored backup; null when missing, unreadable or empty. */
+export function parseBackup(raw: string | null): ResetBackup | null {
+  if (raw === null) return null;
+  let o: unknown;
+  try {
+    o = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!o || typeof o !== "object") return null;
+  const { takenAt, words } = o as { takenAt?: unknown; words?: unknown };
+  if (typeof takenAt !== "number" || !Number.isFinite(takenAt)) return null;
+  if (!words || typeof words !== "object") return null;
+  const w = migrate(words);
+  if (Object.keys(w).length === 0) return null;
+  return { takenAt, words: w };
+}
