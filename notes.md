@@ -10,7 +10,7 @@ Run `python3 scripts/build_words.py --check` to see item and section counts.
 
 ## Mechanics
 - Round: left = unlearned words of the section, right = one synonym each (or the Turkish meaning), shuffled.
-- Pair by tapping a left and a right tile. "Bitir" marks each pair right/wrong in place but never shows the correct match.
+- Puzzle board: the round's English words start in a pool; every right-side text (synonym or Turkish meaning) is a row with an empty socket on its left. Drag a word onto a row to snap it in (word piece has a tab, target piece the matching notch). Dragging a placed word to another row swaps the two; dropping it on the pool, outside the board or tapping it sends it back. "Bitir" (enabled when every word is placed) marks each row right/wrong but never shows the correct match; words still in the pool at time-out count as wrong.
 - Each round has a 30 s countdown at the top (`MATCH_SECONDS` in `src/main.ts`, turns red in the last 5 s). At 0 the round is graded as it stands; unpaired words count as wrong.
 - After grading ("Bitir" or time-out) the dictionary zone opens: drag any English tile onto it to see its Turkish meaning. No timer then; "Devam" starts the next round. Before grading the dictionary is locked.
 - Queue (`queue()` in `src/logic.ts`): never-shown words first (shuffled), then words whose last answer was wrong, then the rest, oldest answer first. A missed word goes to the back of the line and keeps coming back until learned; once new words run out, missed words come first. Home and round header show the "hatalı" count.

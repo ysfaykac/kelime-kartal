@@ -274,10 +274,8 @@ function makeDictionary() {
     enable() {
       this.enabled = true;
       zone.classList.remove("locked");
+      zone.dataset.drop = "dict";
       hint("Sözlük açık · bir kelimeyi buraya sürükle");
-    },
-    hover(on: boolean) {
-      zone.classList.toggle("hover", on);
     },
     lookup(text: string) {
       const it = byWord.get(text.toLocaleLowerCase("en"));
@@ -290,131 +288,152 @@ function makeDictionary() {
   };
 }
 
-type Dict = ReturnType<typeof makeDictionary>;
+const MATCH_SECONDS = 30;
+const DRAG_PX = 6;
 
 /**
- * Pointer-based drag (mouse and touch). A press that moves less than
- * DRAG_PX stays a normal click, so tapping to pair keeps working.
+ * Pointer-based drag (mouse and touch). Drop targets are elements with a
+ * data-drop attribute; the one under the pointer gets the "hover" class.
+ * A press that moves less than DRAG_PX is a tap and calls onTap instead.
  */
-const DRAG_PX = 8;
-const MATCH_SECONDS = 30;
-function makeDraggable(tile: HTMLElement, text: string, dict: Dict) {
-  tile.addEventListener("pointerdown", (down) => {
-    if (down.button !== 0 || !dict.enabled) return;
-    const x0 = down.clientX;
-    const y0 = down.clientY;
-    let ghost: HTMLElement | null = null;
+function dragPiece(
+  down: PointerEvent,
+  piece: HTMLElement,
+  text: string,
+  onDrop: (target: HTMLElement | null) => void,
+  onTap?: () => void,
+) {
+  if (down.button !== 0) return;
+  down.preventDefault();
+  const x0 = down.clientX;
+  const y0 = down.clientY;
+  let ghost: HTMLElement | null = null;
+  let over: HTMLElement | null = null;
 
-    const overZone = (e: PointerEvent) => {
-      const r = dict.el.getBoundingClientRect();
-      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    };
-    const move = (e: PointerEvent) => {
-      if (!ghost && Math.hypot(e.clientX - x0, e.clientY - y0) < DRAG_PX) return;
-      if (!ghost) {
-        ghost = h("div", { class: "ghost" }, text);
-        document.body.append(ghost);
-        tile.classList.add("dragging");
-      }
-      ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
-      dict.hover(overZone(e));
-    };
-    const up = (e: PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      if (!ghost) return;
-      ghost.remove();
-      tile.classList.remove("dragging");
-      dict.hover(false);
-      if (e.type === "pointerup" && overZone(e)) dict.lookup(text);
-      // Swallow the click the browser may fire right after this pointerup (drop on the tile itself),
-      // but only for this event loop turn, so the next real tap still works.
-      const swallow = (c: Event) => c.stopImmediatePropagation();
-      tile.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => tile.removeEventListener("click", swallow, { capture: true }), 0);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  });
+  const targetAt = (e: PointerEvent) =>
+    (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-drop]") ?? null;
+  const setOver = (t: HTMLElement | null) => {
+    if (t === over) return;
+    over?.classList.remove("hover");
+    over = t;
+    over?.classList.add("hover");
+  };
+  const move = (e: PointerEvent) => {
+    if (!ghost && Math.hypot(e.clientX - x0, e.clientY - y0) < DRAG_PX) return;
+    if (!ghost) {
+      ghost = h("div", { class: "piece ghost" }, h("span", { class: "tile-text" }, text));
+      document.body.append(ghost);
+      piece.classList.add("dragging");
+    }
+    ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+    setOver(targetAt(e));
+  };
+  const up = (e: PointerEvent) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    if (!ghost) {
+      if (e.type === "pointerup") onTap?.();
+      return;
+    }
+    ghost.remove();
+    piece.classList.remove("dragging");
+    const t = e.type === "pointerup" ? targetAt(e) : null;
+    setOver(null);
+    onDrop(t);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 }
 
+/**
+ * Puzzle board: English words start in a pool; each synonym (or Turkish meaning)
+ * has an empty socket on its left. Dragging a word onto a row snaps it into that
+ * socket so the two pieces lock together. Drag between rows to swap, drag back
+ * to the pool or tap a placed word to take it out.
+ */
 function renderRound(s: Section, cards: Card[]) {
   const right = rightColumn(cards);
-  const pairs: Record<number, string> = {}; // item id -> right text
-  let selLeft: number | null = null;
-  let selRight: string | null = null;
+  const placed = new Map<number, number>(); // row index -> item id
   let verdict: Map<number, boolean> | null = null; // set after "Bitir"
 
   const dict = makeDictionary();
   const timer = h("div", { class: "timer", hidden: true });
   const count = h("span", { class: "count" });
-  const leftCol = h("div", { class: "col" });
-  const rightCol = h("div", { class: "col" });
+  const pool = h("div", { class: "pool", "data-drop": "pool" });
+  const hint = h("p", { class: "muted small hint" }, "Kelimeyi tutup eş anlamlısının yanına sürükle");
+  const rows = h("div", { class: "rows" });
   const actions = h("div", { class: "actions" });
 
-  const pairNo = (id: number) => cards.findIndex((c) => c.item.id === id) + 1;
-  const ownerOf = (text: string) => {
-    const id = Object.keys(pairs).find((k) => pairs[+k] === text);
-    return id === undefined ? null : +id;
+  const cardOf = (id: number) => cards.find((c) => c.item.id === id)!;
+  const rowOf = (id: number) => [...placed].find(([, v]) => v === id)?.[0] ?? null;
+  const pairs = () => {
+    const out: Record<number, string> = {};
+    for (const [r, id] of placed) out[id] = right[r];
+    return out;
   };
 
-  function tryPair() {
-    if (selLeft === null || selRight === null) return;
-    const prev = ownerOf(selRight);
-    if (prev !== null) delete pairs[prev];
-    pairs[selLeft] = selRight;
-    selLeft = selRight = null;
+  function dropWord(id: number, target: HTMLElement | null) {
+    const from = rowOf(id);
+    const drop = target?.dataset.drop ?? "";
+    if (drop.startsWith("row:")) {
+      const to = Number(drop.slice(4));
+      if (to === from) return draw();
+      const there = placed.get(to);
+      if (from !== null) placed.delete(from);
+      if (there !== undefined && from !== null) placed.set(from, there); // swap
+      placed.set(to, id); // a word already there and no swap -> it goes back to the pool
+    } else if (from !== null) {
+      placed.delete(from); // dropped on the pool or outside the board
+    }
+    draw();
   }
 
-  /** mark: true/false after grading (right/wrong), null before grading or for an unused right tile */
-  function tile(text: string, owner: number | null, selected: boolean, mark: boolean | null, onTap: () => void) {
+  function wordPiece(id: number, mark: boolean | null) {
+    const text = cardOf(id).item.word;
     const state = mark === null ? "" : mark ? " ok" : " bad";
-    const el = h(
-      "button",
-      { class: `tile${selected ? " sel" : ""}${owner !== null ? " paired" : ""}${state}`, onclick: verdict ? null : onTap },
-      h("span", { class: "tile-text" }, text),
-      owner !== null ? h("span", { class: "badge" }, String(pairNo(owner))) : null,
-      mark === null ? null : icon(mark ? "check" : "x"),
-    );
-    makeDraggable(el, text, dict);
+    const el = h("div", { class: `piece word${state}`, role: "button", tabindex: "0" }, h("span", { class: "tile-text" }, text));
+    el.addEventListener("pointerdown", (e) => {
+      if (verdict) return dragPiece(e, el, text, (t) => t?.dataset.drop === "dict" && dict.lookup(text));
+      dragPiece(
+        e,
+        el,
+        text,
+        (t) => dropWord(id, t),
+        () => rowOf(id) !== null && dropWord(id, null), // tap a placed word: back to the pool
+      );
+    });
     return el;
   }
 
   function draw() {
-    leftCol.replaceChildren(
-      ...cards.map((c) => {
-        const id = c.item.id;
-        const paired = id in pairs;
-        // an unpaired word after time-out counts as wrong
-        const mark = verdict ? verdict.get(id)! : null;
-        return tile(c.item.word, paired ? id : null, selLeft === id, mark, () => {
-          if (paired) delete pairs[id];
-          else {
-            selLeft = selLeft === id ? null : id;
-            tryPair();
-          }
-          draw();
-        });
-      }),
+    const inPool = cards.filter((c) => rowOf(c.item.id) === null);
+    pool.replaceChildren(
+      ...(inPool.length
+        ? inPool.map((c) => wordPiece(c.item.id, verdict ? false : null)) // left in the pool after time-out = wrong
+        : [h("span", { class: "muted small" }, verdict ? "" : "Tüm kelimeler yerleşti")]),
     );
-    rightCol.replaceChildren(
-      ...right.map((text) => {
-        const owner = ownerOf(text);
-        const mark = verdict && owner !== null ? verdict.get(owner)! : null;
-        return tile(text, owner, selRight === text, mark, () => {
-          if (owner !== null) delete pairs[owner];
-          else {
-            selRight = selRight === text ? null : text;
-            tryPair();
-          }
-          draw();
-        });
+    rows.replaceChildren(
+      ...right.map((text, r) => {
+        const id = placed.get(r);
+        const mark = verdict && id !== undefined ? verdict.get(id)! : null;
+        const target = h("div", { class: "piece target" }, h("span", { class: "tile-text" }, text));
+        if (verdict) target.addEventListener("pointerdown", (e) => dragPiece(e, target, text, (t) => t?.dataset.drop === "dict" && dict.lookup(text)));
+        return h(
+          "div",
+          { class: `row${id !== undefined ? " filled" : ""}${mark === null ? "" : mark ? " ok" : " bad"}`, "data-drop": verdict ? null : `row:${r}` },
+          id !== undefined ? wordPiece(id, mark) : h("div", { class: "socket" }),
+          target,
+          mark === null ? null : icon(mark ? "check" : "x"),
+        );
       }),
     );
 
     count.textContent = countText(s);
+    // after grading the pool is only shown if words were left in it (time-out)
+    pool.hidden = !!verdict && inPool.length === 0;
+    hint.textContent = verdict ? "Bir kelimeyi sözlüğe sürükleyip Türkçesine bakabilirsin" : "Kelimeyi tutup eş anlamlısının yanına sürükle";
     if (verdict) {
       const ok = [...verdict.values()].filter(Boolean).length;
       const done = sectionStats(bySection.get(s.id)!, progress).done;
@@ -423,28 +442,18 @@ function renderRound(s: Section, cards: Card[]) {
         h("button", { class: "btn primary", onclick: () => startSection(s) }, done ? "Bölümü bitir" : "Devam"),
       );
     } else {
-      const complete = Object.keys(pairs).length === cards.length;
       actions.replaceChildren(
-        h(
-          "button",
-          {
-            class: "btn primary",
-            disabled: !complete,
-            onclick: finish,
-          },
-          "Bitir",
-        ),
+        h("button", { class: "btn primary", disabled: placed.size !== cards.length, onclick: finish }, "Bitir"),
       );
     }
   }
 
-  /** Grade the round ("Bitir" or time-out): unpaired words count as wrong. Opens the dictionary. */
+  /** Grade the round ("Bitir" or time-out): words left in the pool count as wrong. Opens the dictionary. */
   function finish() {
     if (verdict) return;
     clearInterval(roundTimer);
     timer.hidden = true;
-    selLeft = selRight = null;
-    const results = grade(cards, pairs);
+    const results = grade(cards, pairs());
     progress = applyResults(progress, results);
     saveProgress();
     verdict = new Map(results.map((r) => [r.card.item.id, r.correct]));
@@ -476,17 +485,14 @@ function renderRound(s: Section, cards: Card[]) {
       "header",
       { class: "top" },
       h("button", { class: "btn icon-only", "aria-label": "Bölümler", onclick: renderHome }, icon("back")),
-      h(
-        "div",
-        { class: "grow" },
-        h("p", { class: "meta" }, sectionMeta(s)),
-        h("h2", {}, s.name),
-      ),
+      h("div", { class: "grow" }, h("p", { class: "meta" }, sectionMeta(s)), h("h2", {}, s.name)),
       count,
     ),
     timer,
     dict.el,
-    h("div", { class: "board" }, leftCol, rightCol),
+    hint,
+    pool,
+    rows,
     actions,
   );
   startRoundTimer(); // after show(), which stops any previous timer
