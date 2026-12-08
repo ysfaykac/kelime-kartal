@@ -288,7 +288,7 @@ function makeDictionary() {
   };
 }
 
-const MATCH_SECONDS = 30;
+const MATCH_SECONDS = 60;
 const DRAG_PX = 6;
 
 /**
@@ -348,92 +348,95 @@ function dragPiece(
 }
 
 /**
- * Puzzle board: English words start in a pool; each synonym (or Turkish meaning)
- * has an empty socket on its left. Dragging a word onto a row snaps it into that
- * socket so the two pieces lock together. Drag between rows to swap, drag back
- * to the pool or tap a placed word to take it out.
+ * Puzzle board: words on the left, synonyms (or Turkish meanings) on the right,
+ * facing each other. Drag any piece onto any piece of the other column: the
+ * dragged piece moves into that row (swapping with the piece there) and the two
+ * lock together. Dragging a locked piece away or tapping it unlocks it.
  */
 function renderRound(s: Section, cards: Card[]) {
-  const right = rightColumn(cards);
-  const placed = new Map<number, number>(); // row index -> item id
+  const leftOrder = cards.map((c) => c.item.id); // row -> item id
+  const rightOrder = rightColumn(cards); // row -> right text
+  const joined = new Set<number>(); // rows whose two pieces are locked together
   let verdict: Map<number, boolean> | null = null; // set after "Bitir"
 
   const dict = makeDictionary();
   const timer = h("div", { class: "timer", hidden: true });
   const count = h("span", { class: "count" });
-  const pool = h("div", { class: "pool", "data-drop": "pool" });
-  const hint = h("p", { class: "muted small hint" }, "Kelimeyi tutup eş anlamlısının yanına sürükle");
+  const hint = h("p", { class: "muted small hint" });
   const rows = h("div", { class: "rows" });
   const actions = h("div", { class: "actions" });
 
-  const cardOf = (id: number) => cards.find((c) => c.item.id === id)!;
-  const rowOf = (id: number) => [...placed].find(([, v]) => v === id)?.[0] ?? null;
+  const wordOf = (id: number) => cards.find((c) => c.item.id === id)!.item.word;
   const pairs = () => {
     const out: Record<number, string> = {};
-    for (const [r, id] of placed) out[id] = right[r];
+    for (const r of joined) out[leftOrder[r]] = rightOrder[r];
     return out;
   };
 
-  function dropWord(id: number, target: HTMLElement | null) {
-    const from = rowOf(id);
-    const drop = target?.dataset.drop ?? "";
-    if (drop.startsWith("row:")) {
-      const to = Number(drop.slice(4));
-      if (to === from) return draw();
-      const there = placed.get(to);
-      if (from !== null) placed.delete(from);
-      if (there !== undefined && from !== null) placed.set(from, there); // swap
-      placed.set(to, id); // a word already there and no swap -> it goes back to the pool
-    } else if (from !== null) {
-      placed.delete(from); // dropped on the pool or outside the board
-    }
+  /** Move the piece at (side, from) into row `to` of the same side and lock row `to`. */
+  function join(side: "L" | "R", from: number, to: number) {
+    const col: unknown[] = side === "L" ? leftOrder : rightOrder;
+    [col[from], col[to]] = [col[to], col[from]];
+    if (from !== to) joined.delete(from); // the piece swapped into `from` is no longer locked
+    joined.add(to);
     draw();
   }
 
-  function wordPiece(id: number, mark: boolean | null) {
-    const text = cardOf(id).item.word;
-    const state = mark === null ? "" : mark ? " ok" : " bad";
-    const el = h("div", { class: `piece word${state}`, role: "button", tabindex: "0" }, h("span", { class: "tile-text" }, text));
+  function onDrop(side: "L" | "R", from: number, target: HTMLElement | null) {
+    const drop = target?.dataset.drop ?? "";
+    const [tSide, tRow] = drop.split(":");
+    if (tSide && tSide !== side && tRow !== undefined) return join(side, from, Number(tRow));
+    // dropped on its own column or outside: unlock, so the move reads as "taking it apart"
+    joined.delete(from);
+    draw();
+  }
+
+  function piece(side: "L" | "R", row: number, text: string) {
+    const mark = verdict && joined.has(row) ? verdict.get(leftOrder[row])! : verdict && side === "L" ? false : null;
+    const el = h(
+      "div",
+      {
+        class: `piece ${side === "L" ? "word" : "target"}${mark === null ? "" : mark ? " ok" : " bad"}`,
+        role: "button",
+        tabindex: "0",
+        "data-drop": verdict ? null : `${side}:${row}`,
+      },
+      h("span", { class: "tile-text" }, text),
+    );
     el.addEventListener("pointerdown", (e) => {
       if (verdict) return dragPiece(e, el, text, (t) => t?.dataset.drop === "dict" && dict.lookup(text));
       dragPiece(
         e,
         el,
         text,
-        (t) => dropWord(id, t),
-        () => rowOf(id) !== null && dropWord(id, null), // tap a placed word: back to the pool
+        (t) => onDrop(side, row, t),
+        () => {
+          if (joined.delete(row)) draw(); // tap a locked piece: take the pair apart
+        },
       );
     });
     return el;
   }
 
   function draw() {
-    const inPool = cards.filter((c) => rowOf(c.item.id) === null);
-    pool.replaceChildren(
-      ...(inPool.length
-        ? inPool.map((c) => wordPiece(c.item.id, verdict ? false : null)) // left in the pool after time-out = wrong
-        : [h("span", { class: "muted small" }, verdict ? "" : "Tüm kelimeler yerleşti")]),
-    );
     rows.replaceChildren(
-      ...right.map((text, r) => {
-        const id = placed.get(r);
-        const mark = verdict && id !== undefined ? verdict.get(id)! : null;
-        const target = h("div", { class: "piece target" }, h("span", { class: "tile-text" }, text));
-        if (verdict) target.addEventListener("pointerdown", (e) => dragPiece(e, target, text, (t) => t?.dataset.drop === "dict" && dict.lookup(text)));
+      ...leftOrder.map((id, r) => {
+        const locked = joined.has(r);
+        const mark = verdict ? (locked ? verdict.get(id)! : false) : null; // unlocked at the end = wrong
         return h(
           "div",
-          { class: `row${id !== undefined ? " filled" : ""}${mark === null ? "" : mark ? " ok" : " bad"}`, "data-drop": verdict ? null : `row:${r}` },
-          id !== undefined ? wordPiece(id, mark) : h("div", { class: "socket" }),
-          target,
+          { class: `row${locked ? " joined" : ""}${mark === null ? "" : mark ? " ok" : " bad"}` },
+          piece("L", r, wordOf(id)),
+          piece("R", r, rightOrder[r]),
           mark === null ? null : icon(mark ? "check" : "x"),
         );
       }),
     );
 
     count.textContent = countText(s);
-    // after grading the pool is only shown if words were left in it (time-out)
-    pool.hidden = !!verdict && inPool.length === 0;
-    hint.textContent = verdict ? "Bir kelimeyi sözlüğe sürükleyip Türkçesine bakabilirsin" : "Kelimeyi tutup eş anlamlısının yanına sürükle";
+    hint.textContent = verdict
+      ? "Bir kelimeyi sözlüğe sürükleyip Türkçesine bakabilirsin"
+      : "Bir parçayı karşı taraftaki eşinin üzerine sürükle";
     if (verdict) {
       const ok = [...verdict.values()].filter(Boolean).length;
       const done = sectionStats(bySection.get(s.id)!, progress).done;
@@ -443,12 +446,12 @@ function renderRound(s: Section, cards: Card[]) {
       );
     } else {
       actions.replaceChildren(
-        h("button", { class: "btn primary", disabled: placed.size !== cards.length, onclick: finish }, "Bitir"),
+        h("button", { class: "btn primary", disabled: joined.size !== cards.length, onclick: finish }, "Bitir"),
       );
     }
   }
 
-  /** Grade the round ("Bitir" or time-out): words left in the pool count as wrong. Opens the dictionary. */
+  /** Grade the round ("Bitir" or time-out): rows not locked together count as wrong. Opens the dictionary. */
   function finish() {
     if (verdict) return;
     clearInterval(roundTimer);
@@ -491,7 +494,6 @@ function renderRound(s: Section, cards: Card[]) {
     timer,
     dict.el,
     hint,
-    pool,
     rows,
     actions,
   );
