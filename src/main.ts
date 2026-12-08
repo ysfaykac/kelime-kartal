@@ -270,7 +270,27 @@ function renderHomeScreen() {
 function startSection(s: Section) {
   const sec = bySection.get(s.id)!;
   if (sectionStats(sec, progress).done) return renderDone(s);
-  renderRound(s, buildRound(sec, progress));
+  renderRound(sectionCtx(s), buildRound(sec, progress));
+}
+
+/** What a round screen needs to know about where its cards come from (a section, or the review pool). */
+interface RoundCtx {
+  meta: string; // small line above the title
+  title: string;
+  count: () => string; // right side of the header, redrawn after grading
+  detail: () => string; // line under the title
+  nextLabel: () => string; // button after grading
+  next: () => void; // what that button does
+}
+function sectionCtx(s: Section): RoundCtx {
+  return {
+    meta: sectionMeta(s),
+    title: s.name,
+    count: () => percentText(s),
+    detail: () => detailText(s),
+    nextLabel: () => (sectionStats(bySection.get(s.id)!, progress).done ? "Bölümü bitir" : "Devam"),
+    next: () => startSection(s),
+  };
 }
 
 /** Drop zone at the top of the round screen: drag a word onto it to see its Turkish meaning. */
@@ -388,7 +408,7 @@ function flipFrom(root: HTMLElement, before: Map<string, DOMRect>) {
  * dragged piece moves into that row (swapping with the piece there) and the two
  * lock together. Dragging a locked piece away or tapping it unlocks it.
  */
-function renderRound(s: Section, cards: Card[]) {
+function renderRound(ctx: RoundCtx, cards: Card[]) {
   const leftOrder = cards.map((c) => c.item.id); // row -> item id
   const rightOrder = rightColumn(cards); // row -> right text
   const joined = new Set<number>(); // rows whose two pieces are locked together
@@ -473,17 +493,16 @@ function renderRound(s: Section, cards: Card[]) {
     );
 
     flipFrom(rows, before);
-    count.textContent = percentText(s);
-    detail.textContent = detailText(s);
+    count.textContent = ctx.count();
+    detail.textContent = ctx.detail();
     hint.textContent = verdict
       ? "Bir kelimeyi sözlüğe sürükleyip Türkçesine bakabilirsin"
       : "Bir parçayı karşı taraftaki eşinin üzerine sürükle";
     if (verdict) {
       const ok = [...verdict.values()].filter(Boolean).length;
-      const done = sectionStats(bySection.get(s.id)!, progress).done;
       actions.replaceChildren(
         h("span", { class: "score" }, `${ok}/${cards.length} doğru`),
-        h("button", { class: "btn primary", onclick: () => startSection(s) }, done ? "Bölümü bitir" : "Devam"),
+        h("button", { class: "btn primary", onclick: ctx.next }, ctx.nextLabel()),
       );
     } else {
       actions.replaceChildren(
@@ -529,7 +548,7 @@ function renderRound(s: Section, cards: Card[]) {
       "header",
       { class: "top" },
       h("button", { class: "btn icon-only", "aria-label": "Bölümler", onclick: renderHome }, icon("back")),
-      h("div", { class: "grow" }, h("p", { class: "meta" }, sectionMeta(s)), h("h2", {}, s.name), detail),
+      h("div", { class: "grow" }, h("p", { class: "meta" }, ctx.meta), h("h2", {}, ctx.title), detail),
       count,
     ),
     timer,
