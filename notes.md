@@ -15,9 +15,10 @@ Run `python3 scripts/build_words.py --check` to see item and section counts.
 - After grading ("Bitir" or time-out) the dictionary zone opens: drag any English tile onto it to see its Turkish meaning. No timer then; "Devam" starts the next round. Before grading the dictionary is locked.
 - Queue (`queue()` in `src/logic.ts`): never-shown words first (shuffled), then words whose last answer was wrong, then the rest, oldest answer first. A missed word goes to the back of the line and keeps coming back until learned; once new words run out, missed words come first. Home and round header show the "hatalı" count.
 - Display (`sectionProgress()` in `src/logic.ts`): the percentage and bar count each word as streak/LEARN_STREAK, so every right answer moves them; the detail line shows "N/total öğrenildi · N öğreniliyor (last answer right) · N hatalı (last answer wrong)". Unlocking still needs every word learned.
-- Progress per word: `{s: streak, t: answer tick, w: last answer wrong, m: total misses}`; the old v1 number format is migrated on load.
+- Progress per word: `{s: streak (above 3: review level), t: answer tick, w: last answer wrong, m: total misses}`; the old v1 number format is migrated on load.
 - Grading accepts any right-side text that is a valid synonym/meaning of the word; rounds are built so only one fits.
-- Correct answer: streak +1; wrong: streak 0 and marked missed. Learned at `LEARN_STREAK` (3) in a row.
+- Correct answer: streak +1; wrong: streak 0 and marked missed, except for a learned word (review lapse): it drops to `s = LEARN_STREAK`, stays learned, so sections stay done and nothing re-locks. Learned at `LEARN_STREAK` (3) in a row.
+- Spaced review: above `LEARN_STREAK` the streak is the review level. A learned word is due `REVIEW_DAYS` (1, 3, 7, 21, 60, then 60 forever) after its `at`, minus 4 h slack. No stored due field: `reviewDueAt()` derives it, so old devices and `mergeFiles` need nothing new; states without `at` are due at once. Home shows "N kelime tekrar bekliyor" when any are due; a review round takes up to 8 due words across all sections, most overdue first.
 - Round size grows from 4 to 8 with the share of learned words in the section.
 - Next section unlocks when the previous one is fully learned; "Tüm bölümleri aç" on the home screen overrides.
 

@@ -15,7 +15,7 @@ encrypted; the site asks for a password once per device.
 - `src/sync.ts` — progress sync to the private repo `ysfaykac/kelime-kartal-data` (`progress.json`) via the GitHub contents API; merge rules in `mergeFiles()` (`src/logic.ts`).
 - `.claude/agents/`, `.claude/commands/` — agent team (kesifci → fikir-uretici → analist → mimar → gelistirici ⇄ denetci → retro), commands `/kesfet /fikir /gelistir /dongu /durum /retro /retro-uygula`; state in `.ajan/` (gitignored, local only — never commit it, the repo is public).
 - `scripts/build_words.py` — parser: groups → items, merges repeated words, splits chapters into ≤120-word sections.
-- `src/logic.ts` — pure learning logic (round building, grading, streaks, unlocking); tests in `src/logic.test.ts`.
+- `src/logic.ts` — pure learning logic (round building, grading, streaks, unlocking, review scheduling); tests in `src/logic.test.ts`.
 - `src/main.ts`, `src/style.css`, `index.html` — vanilla TS UI: home, round (puzzle board: words and synonyms face each other; drag any piece onto a piece of the other column to lock them in one row; 60 s timer; drag-to-dictionary after grading), search. Styled by the unslop rules (see notes.md).
 
 ## Commands
@@ -36,6 +36,7 @@ encrypted; the site asks for a password once per device.
 - A word in several groups gets all their meanings and synonyms merged, so some synonym pairs look odd (e.g. "Overwhelming" ↔ "Fundamentally" via the quantity chapter). Fix in the .md, not in code.
 - `buildRound` must keep rounds unambiguous (no right-side text valid for two left words); the test checks all sections.
 - Item ids are positional: reordering the .md shifts ids and scrambles saved progress. Bump the storage key in `src/main.ts` (`kk.progress.v1`) when that happens.
+- Review due time is derived from `at` + level (`s` above `LEARN_STREAK`, `reviewDueAt()` in `src/logic.ts`): anything that rewrites `at` moves a word's review date.
 
 ## Doc index
 - `todo.md` — open work and known bugs.
