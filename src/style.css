@@ -126,10 +126,9 @@ footer { margin-top: 32px; display: flex; justify-content: space-between; align-
   mask: radial-gradient(circle 9px at 0 50%, transparent 8.5px, #000 9px); }
 .row.joined .piece.word { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .row.joined .piece.target { border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--text); }
-.piece.dragging { opacity: 0.35; }
-.piece.ghost { position: fixed; left: 0; top: 0; z-index: 10; pointer-events: none; min-height: 44px; padding: 8px 16px;
-  border-color: var(--accent); box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); font-weight: 500; -webkit-mask: none; mask: none; }
-.piece.ghost::after { display: none; }
+/* the piece being dragged follows the finger, above everything else */
+.piece.lifted { z-index: 20; pointer-events: none; cursor: grabbing; transition: none;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.16); border-color: var(--accent); }
 
 /* verdict */
 .row > .icon { position: absolute; right: 12px; z-index: 2; top: 50%; transform: translateY(-50%); }

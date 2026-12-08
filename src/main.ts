@@ -292,14 +292,16 @@ const MATCH_SECONDS = 60;
 const DRAG_PX = 6;
 
 /**
- * Pointer-based drag (mouse and touch). Drop targets are elements with a
- * data-drop attribute; the one under the pointer gets the "hover" class.
- * A press that moves less than DRAG_PX is a tap and calls onTap instead.
+ * Pointer-based drag (mouse and touch) that moves the piece itself under the
+ * finger. Drop targets are elements with a data-drop attribute; the one under
+ * the pointer gets the "hover" class. A press that moves less than DRAG_PX is a
+ * tap and calls onTap instead. The caller redraws after onDrop and animates the
+ * pieces from where they were (see flipFrom), so a dropped piece slides into
+ * place or back.
  */
 function dragPiece(
   down: PointerEvent,
   piece: HTMLElement,
-  text: string,
   onDrop: (target: HTMLElement | null) => void,
   onTap?: () => void,
 ) {
@@ -307,7 +309,7 @@ function dragPiece(
   down.preventDefault();
   const x0 = down.clientX;
   const y0 = down.clientY;
-  let ghost: HTMLElement | null = null;
+  let lifted = false;
   let over: HTMLElement | null = null;
 
   const targetAt = (e: PointerEvent) =>
@@ -319,32 +321,55 @@ function dragPiece(
     over?.classList.add("hover");
   };
   const move = (e: PointerEvent) => {
-    if (!ghost && Math.hypot(e.clientX - x0, e.clientY - y0) < DRAG_PX) return;
-    if (!ghost) {
-      ghost = h("div", { class: "piece ghost" }, h("span", { class: "tile-text" }, text));
-      document.body.append(ghost);
-      piece.classList.add("dragging");
+    const dx = e.clientX - x0;
+    const dy = e.clientY - y0;
+    if (!lifted && Math.hypot(dx, dy) < DRAG_PX) return;
+    if (!lifted) {
+      lifted = true;
+      piece.classList.add("lifted"); // pointer-events: none, so elementFromPoint sees what is below
     }
-    ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+    piece.style.transform = `translate(${dx}px, ${dy}px) scale(1.04)`;
     setOver(targetAt(e));
   };
   const up = (e: PointerEvent) => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
-    if (!ghost) {
+    if (!lifted) {
       if (e.type === "pointerup") onTap?.();
       return;
     }
-    ghost.remove();
-    piece.classList.remove("dragging");
     const t = e.type === "pointerup" ? targetAt(e) : null;
     setOver(null);
-    onDrop(t);
+    onDrop(t); // the caller redraws; the old (lifted) position is read before that
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
+}
+
+/** Rects of all keyed pieces, read before a redraw. */
+function snapshot(root: HTMLElement) {
+  const m = new Map<string, DOMRect>();
+  root.querySelectorAll<HTMLElement>("[data-key]").forEach((el) => m.set(el.dataset.key!, el.getBoundingClientRect()));
+  return m;
+}
+
+/** FLIP: after a redraw, slide each keyed piece from its old position to its new one. */
+function flipFrom(root: HTMLElement, before: Map<string, DOMRect>) {
+  root.querySelectorAll<HTMLElement>("[data-key]").forEach((el) => {
+    const b = before.get(el.dataset.key!);
+    if (!b) return;
+    const a = el.getBoundingClientRect();
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+    const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const scale = b.width / a.width;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(scale - 1) < 0.01) return;
+    el.animate(
+      [{ transform: `translate(${dx}px, ${dy}px) scale(${scale})` }, { transform: "none" }],
+      { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+  });
 }
 
 /**
@@ -379,15 +404,13 @@ function renderRound(s: Section, cards: Card[]) {
     [col[from], col[to]] = [col[to], col[from]];
     if (from !== to) joined.delete(from); // the piece swapped into `from` is no longer locked
     joined.add(to);
-    draw();
   }
 
   function onDrop(side: "L" | "R", from: number, target: HTMLElement | null) {
     const drop = target?.dataset.drop ?? "";
     const [tSide, tRow] = drop.split(":");
-    if (tSide && tSide !== side && tRow !== undefined) return join(side, from, Number(tRow));
-    // dropped on its own column or outside: unlock, so the move reads as "taking it apart"
-    joined.delete(from);
+    if (tSide && tSide !== side && tRow !== undefined) join(side, from, Number(tRow));
+    else joined.delete(from); // dropped on its own column or outside: unlock ("taking it apart")
     draw();
   }
 
@@ -400,15 +423,19 @@ function renderRound(s: Section, cards: Card[]) {
         role: "button",
         tabindex: "0",
         "data-drop": verdict ? null : `${side}:${row}`,
+        "data-key": side === "L" ? `L:${leftOrder[row]}` : `R:${text}`,
       },
       h("span", { class: "tile-text" }, text),
     );
     el.addEventListener("pointerdown", (e) => {
-      if (verdict) return dragPiece(e, el, text, (t) => t?.dataset.drop === "dict" && dict.lookup(text));
+      if (verdict)
+        return dragPiece(e, el, (t) => {
+          if (t?.dataset.drop === "dict") dict.lookup(text);
+          draw(); // slide back into the board
+        });
       dragPiece(
         e,
         el,
-        text,
         (t) => onDrop(side, row, t),
         () => {
           if (joined.delete(row)) draw(); // tap a locked piece: take the pair apart
@@ -419,6 +446,7 @@ function renderRound(s: Section, cards: Card[]) {
   }
 
   function draw() {
+    const before = snapshot(rows);
     rows.replaceChildren(
       ...leftOrder.map((id, r) => {
         const locked = joined.has(r);
@@ -433,6 +461,7 @@ function renderRound(s: Section, cards: Card[]) {
       }),
     );
 
+    flipFrom(rows, before);
     count.textContent = countText(s);
     hint.textContent = verdict
       ? "Bir kelimeyi sözlüğe sürükleyip Türkçesine bakabilirsin"
