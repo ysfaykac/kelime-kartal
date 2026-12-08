@@ -189,7 +189,7 @@ export function grade(cards: Card[], pairs: Record<number, string>): PairResult[
   });
 }
 
-/** Correct answers extend the streak, wrong ones reset it and mark the word missed. Returns a new object. */
+/** Correct answers extend the streak, wrong ones reset it and mark the word missed (a learned word only drops to the first review level, so sections stay done). Returns a new object. */
 export function applyResults(p: Progress, results: PairResult[], now = Date.now()): Progress {
   const next = { ...p };
   let tick = Math.max(0, ...Object.values(p).map((st) => st.t)) + 1;
@@ -197,7 +197,7 @@ export function applyResults(p: Progress, results: PairResult[], now = Date.now(
     const prev = next[r.card.item.id] ?? { s: 0, t: 0, w: false, m: 0 };
     next[r.card.item.id] = r.correct
       ? { s: prev.s + 1, t: tick++, w: false, m: prev.m, at: now }
-      : { s: 0, t: tick++, w: true, m: prev.m + 1, at: now };
+      : { s: prev.s >= LEARN_STREAK ? LEARN_STREAK : 0, t: tick++, w: true, m: prev.m + 1, at: now };
   }
   return next;
 }

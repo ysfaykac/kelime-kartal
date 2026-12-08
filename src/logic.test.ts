@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import {
   applyResults,
+  Card,
   buildRound,
   buildReviewRound,
   dueQueue,
@@ -97,9 +98,43 @@ describe("grade + applyResults", () => {
     let p: Progress = {};
     for (let n = 0; n < LEARN_STREAK; n++) p = applyResults(p, grade([card], { [card.item.id]: card.target }));
     expect(isLearned(p, card.item.id)).toBe(true);
-    p = applyResults(p, grade([card], {}));
-    expect(p[card.item.id].s).toBe(0);
-    expect(isMissed(p, card.item.id)).toBe(true);
+    const q = cards[1];
+    let p2: Progress = {};
+    for (let n = 0; n < LEARN_STREAK - 1; n++) p2 = applyResults(p2, grade([q], { [q.item.id]: q.target }));
+    p2 = applyResults(p2, grade([q], {}));
+    expect(p2[q.item.id].s).toBe(0);
+    expect(isMissed(p2, q.item.id)).toBe(true);
+  });
+});
+
+describe("review answers", () => {
+  const sec0 = bySection.get(sections[0].id)!;
+  const x = sec0[0];
+  const card = (item: Item): Card => ({ item, target: "" });
+  const right = (item: Item) => ({ card: card(item), chosen: "", correct: true });
+  const wrong = (item: Item) => ({ card: card(item), chosen: null, correct: false });
+
+  it("a right review answer raises the level", () => {
+    const p: Progress = { [x.id]: { s: 3, t: 1, w: false, m: 0, at: 0 } };
+    expect(applyResults(p, [right(x)], 1000)[x.id]).toEqual({ s: 4, t: 2, w: false, m: 0, at: 1000 });
+  });
+  it("a wrong review answer drops to the first level but keeps the word learned", () => {
+    const p: Progress = { [x.id]: { s: 5, t: 1, w: false, m: 0, at: 0 } };
+    const r = applyResults(p, [wrong(x)], 1000);
+    expect(r[x.id]).toEqual({ s: LEARN_STREAK, t: 2, w: true, m: 1, at: 1000 });
+    expect(isLearned(r, x.id)).toBe(true);
+    expect(isMissed(r, x.id)).toBe(false);
+    expect(reviewDueAt(r[x.id])).toBe(1000 + DAY_MS - REVIEW_SLACK_MS);
+  });
+  it("a lapse in review does not lock the next section", () => {
+    const p: Progress = {};
+    sec0.forEach((i) => (p[i.id] = LEARNED));
+    const r = applyResults(p, [wrong(sec0[0])], 1000);
+    expect(isUnlocked(sections, 1, bySection, r)).toBe(true);
+    const sp = sectionProgress(sec0, r);
+    expect(sp.learned).toBe(sec0.length);
+    expect(sp.missed).toBe(0);
+    expect(sp.share).toBe(1);
   });
 });
 
