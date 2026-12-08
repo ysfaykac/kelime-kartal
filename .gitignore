@@ -5,3 +5,5 @@ data/kelime-listeleri.md
 data/words.json
 data/sync-token.txt
 .DS_Store
+# agent team state (map, ideas, backlog, plans, reports, lessons): local only
+.ajan/

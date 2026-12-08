@@ -13,7 +13,7 @@ encrypted; the site asks for a password once per device.
 - `public/words.enc.json` — the encrypted list the site loads (committed). Made by `scripts/encrypt_words.ts`.
 - `src/crypto.ts` — PBKDF2 + AES-GCM seal/open, shared by the app and the encrypt script.
 - `src/sync.ts` — progress sync to the private repo `ysfaykac/kelime-kartal-data` (`progress.json`) via the GitHub contents API; merge rules in `mergeFiles()` (`src/logic.ts`).
-- `.claude/agents/`, `.claude/commands/` — agent team (kesifci → fikir-uretici → analist → mimar → gelistirici ⇄ denetci → retro), commands `/kesfet /fikir /gelistir /dongu /durum /retro /retro-uygula`; state in `.ajan/`.
+- `.claude/agents/`, `.claude/commands/` — agent team (kesifci → fikir-uretici → analist → mimar → gelistirici ⇄ denetci → retro), commands `/kesfet /fikir /gelistir /dongu /durum /retro /retro-uygula`; state in `.ajan/` (gitignored, local only — never commit it, the repo is public).
 - `scripts/build_words.py` — parser: groups → items, merges repeated words, splits chapters into ≤120-word sections.
 - `src/logic.ts` — pure learning logic (round building, grading, streaks, unlocking); tests in `src/logic.test.ts`.
 - `src/main.ts`, `src/style.css`, `index.html` — vanilla TS UI: home, round (verdict shown in place, drag-to-dictionary zone on top), search. Styled by the unslop rules (see notes.md).
