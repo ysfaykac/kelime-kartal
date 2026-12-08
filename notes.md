@@ -18,7 +18,7 @@ Run `python3 scripts/build_words.py --check` to see item and section counts.
 - Progress per word: `{s: streak (above 3: review level), t: answer tick, w: last answer wrong, m: total misses}`; the old v1 number format is migrated on load.
 - Grading accepts any right-side text that is a valid synonym/meaning of the word; rounds are built so only one fits.
 - Correct answer: streak +1; wrong: streak 0 and marked missed, except for a learned word (review lapse): it drops to `s = LEARN_STREAK`, stays learned, so sections stay done and nothing re-locks. Learned at `LEARN_STREAK` (3) in a row.
-- Spaced review: above `LEARN_STREAK` the streak is the review level. A learned word is due `REVIEW_DAYS` (1, 3, 7, 21, 60, then 60 forever) after its `at`, minus 4 h slack. No stored due field: `reviewDueAt()` derives it, so old devices and `mergeFiles` need nothing new; states without `at` are due at once. Home shows "N kelime tekrar bekliyor" when any are due; a review round takes up to 8 due words across all sections, most overdue first.
+- Spaced review: above `LEARN_STREAK` the streak is the review level. A learned word is due `REVIEW_DAYS` (1, 3, 7, 21, 60, then 60 forever) after its `at`, minus 4 h slack. No stored due field (only `r`, set by undo-reset): `reviewDueAt()` derives it, so old devices and `mergeFiles` need nothing new; states without `at` are due at once. Home shows "N kelime tekrar bekliyor" when any are due; a review round takes up to 8 due words across all sections, most overdue first.
 - Round size grows from 4 to 8 with the share of learned words in the section.
 - Next section unlocks when the previous one is fully learned; "Tüm bölümleri aç" on the home screen overrides.
 
@@ -38,11 +38,13 @@ only the word list is protected.
 
 ## Progress sync
 Progress lives in `progress.json` of the private repo `ysfaykac/kelime-kartal-data`:
-`{v: 1, resetAt, words: {id: {s, t, w, m, at}}}`. The app pulls and merges on login and when the tab
+`{v: 1, resetAt, words: {id: {s, t, w, m, at, r?}}}`. The app pulls and merges on login and when the tab
 becomes visible on the home screen, and pushes after each graded round. Merge (`mergeFiles`): per word
 the newer `at` wins; "İlerlemeyi sıfırla" sets `resetAt` so older states from any device are dropped;
 "Bölümü tekrarla" overwrites the section's words with fresh timestamped states instead of deleting them,
-so the reset survives a merge. Writes retry on sha conflicts (409/422): 3 attempts with a random
+so the reset survives a merge (it now asks to confirm). "İlerlemeyi sıfırla" first saves this device's progress to `kk.backup.v1`;
+"Geri al" on home writes back the backed-up words not answered since, with an `at` above `resetAt` and the old `at` kept
+as `r`. `reviewDueAt` counts from `r ?? at`; the first answer drops `r`. Writes retry on sha conflicts (409/422): 3 attempts with a random
 250-750 ms wait between them. `classifySyncError` sorts failures into retry / auth / corrupt / other.
 Transient ones (network, 5xx, 408, rate limit, repeated conflict) retry after 5, 15 and 60 s, then stop;
 the `online` event retries at once, and tab return or the next round also try again. 401, 403 (not a rate

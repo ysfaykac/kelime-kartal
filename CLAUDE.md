@@ -36,7 +36,7 @@ encrypted; the site asks for a password once per device.
 - A word in several groups gets all their meanings and synonyms merged, so some synonym pairs look odd (e.g. "Overwhelming" ↔ "Fundamentally" via the quantity chapter). Fix in the .md, not in code.
 - `buildRound` must keep rounds unambiguous (no right-side text valid for two left words); the test checks all sections.
 - Item ids are positional: reordering the .md shifts ids and scrambles saved progress. Bump the storage key in `src/main.ts` (`kk.progress.v1`) when that happens.
-- Review due time is derived from `at` + level (`s` above `LEARN_STREAK`, `reviewDueAt()` in `src/logic.ts`): anything that rewrites `at` moves a word's review date.
+- Review due time is derived from `r ?? at` + level (`s` above `LEARN_STREAK`, `reviewDueAt()` in `src/logic.ts`): anything that rewrites `at` moves a word's review date unless it keeps the old base in `r` (as undo-reset does).
 
 ## Doc index
 - `todo.md` — open work and known bugs.
