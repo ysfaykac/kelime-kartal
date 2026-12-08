@@ -29,7 +29,7 @@ encrypted; the site asks for a password once per device.
 ## Critical traps
 - Never commit `data/kelime-listeleri.md` or `data/words.json`: the repo is public, only the encrypted file may go in. Git history was rewritten once to remove them.
 - Every push to `main` deploys by itself; don't also start the workflow by hand (the `pages` concurrency group cancels the other run).
-- Sync token: `data/sync-token.txt` (gitignored, fine-grained PAT, Contents read/write on `kelime-kartal-data` only) is sealed into `public/words.enc.json` by `npm run encrypt`. No token file → sync off, progress stays per device.
+- Sync token: `data/sync-token.txt` (gitignored, fine-grained PAT, Contents read/write on `kelime-kartal-data` only) is sealed into `public/words.enc.json` by `npm run encrypt`. No token file → sync off, progress stays per device. Expired token shows 'Eşitleme izni geçersiz': put a new PAT in the token file, run `npm run encrypt` with the same password, commit `public/words.enc.json`.
 - Before running an agent command, read `.claude/ajan/KURALLAR.md`: the main session only delegates; agents write code only on `ajan/F-XXX-*` branches; only the user moves an idea to `onaylandi`.
 - The password is not stored anywhere in the repo. Re-encrypting with a new password logs every device out (saved key stops working).
 - npm cache under ~/.npm has root-owned files: use `--cache <tmp dir>` or fix with `sudo chown -R 501:20 ~/.npm`.

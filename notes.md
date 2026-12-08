@@ -42,5 +42,9 @@ Progress lives in `progress.json` of the private repo `ysfaykac/kelime-kartal-da
 becomes visible on the home screen, and pushes after each graded round. Merge (`mergeFiles`): per word
 the newer `at` wins; "İlerlemeyi sıfırla" sets `resetAt` so older states from any device are dropped;
 "Bölümü tekrarla" overwrites the section's words with fresh timestamped states instead of deleting them,
-so the reset survives a merge. Writes retry on sha conflicts (409/422). If GitHub is unreachable the
-local copy is used and the home screen says so.
+so the reset survives a merge. Writes retry on sha conflicts (409/422): 3 attempts with a random
+250-750 ms wait between them. `classifySyncError` sorts failures into retry / auth / corrupt / other.
+Transient ones (network, 5xx, 408, rate limit, repeated conflict) retry after 5, 15 and 60 s, then stop;
+the `online` event retries at once, and tab return or the next round also try again. 401, 403 (not a rate
+limit) and a PUT 404 show "token yenilenmeli" with no retry. An unreadable remote file shows its own
+message and is never overwritten automatically. In every failure the local copy is used.
