@@ -88,3 +88,78 @@ describe("pull", () => {
     expect(e.name).toBe("InvalidCharacterError");
   });
 });
+
+describe("pushMerged", () => {
+  const local: ProgressFile = { v: 1, resetAt: 0, words: { 1: st(2, 200), 2: st(1, 50) } };
+  const remote: ProgressFile = { v: 1, resetAt: 0, words: { 1: st(1, 100) } };
+
+  it("merges with the remote copy and PUTs it with the remote sha", async () => {
+    fetchMock.mockResolvedValueOnce(got(remote, "sha1")).mockResolvedValueOnce(status(200));
+    const res = await pushMerged(cfg, local);
+    expect(res).toEqual({ v: 1, resetAt: 0, words: { 1: st(2, 200), 2: st(1, 50) } });
+    expect(fetchMock.mock.calls.length).toBe(2);
+    const init = fetchMock.mock.calls[1][1];
+    expect(init.method).toBe("PUT");
+    expect(init.headers["Content-Type"]).toBe("application/json");
+    expect(init.headers.Authorization).toBe("Bearer test-token");
+    expect(sentBody(1).sha).toBe("sha1");
+    expect(sentFile(1)).toEqual(res);
+  });
+
+  it("creates the file without a sha when the remote is missing", async () => {
+    fetchMock.mockResolvedValueOnce(status(404)).mockResolvedValueOnce(status(201));
+    await pushMerged(cfg, local);
+    expect("sha" in sentBody(1)).toBe(false);
+    expect(sentFile(1)).toEqual(local);
+    expect(fetchMock.mock.calls.length).toBe(2);
+  });
+
+  it.each([409, 422])("retries after a %i conflict with the fresh sha", async (code) => {
+    const remote2: ProgressFile = { v: 1, resetAt: 0, words: { 1: st(1, 100), 3: st(3, 300) } };
+    fetchMock
+      .mockResolvedValueOnce(got(remote, "sha1"))
+      .mockResolvedValueOnce(status(code))
+      .mockResolvedValueOnce(got(remote2, "sha2"))
+      .mockResolvedValueOnce(status(200));
+    const res = await pushMerged(cfg, local);
+    expect(fetchMock.mock.calls.length).toBe(4);
+    expect(sentBody(3).sha).toBe("sha2");
+    const expected = { v: 1, resetAt: 0, words: { 1: st(2, 200), 2: st(1, 50), 3: st(3, 300) } };
+    expect(res).toEqual(expected);
+    expect(sentFile(3)).toEqual(expected);
+  });
+
+  it("gives up after three conflicts with SyncError status 0", async () => {
+    for (let n = 1; n <= 3; n++) {
+      fetchMock.mockResolvedValueOnce(got(remote, `sha${n}`)).mockResolvedValueOnce(status(409));
+    }
+    const e = await caught(pushMerged(cfg, local));
+    expect(e).toBeInstanceOf(SyncError);
+    expect(e.message).toBe("GitHub conflict");
+    expect(e.status).toBe(0);
+    expect(fetchMock.mock.calls.length).toBe(6);
+  });
+
+  it("does not retry a 401 on PUT", async () => {
+    fetchMock.mockResolvedValueOnce(got(remote, "sha1")).mockResolvedValueOnce(status(401));
+    const e = await caught(pushMerged(cfg, local));
+    expect(e).toBeInstanceOf(SyncError);
+    expect(e.status).toBe(401);
+    expect(fetchMock.mock.calls.length).toBe(2);
+  });
+
+  it("does not retry when the GET fails, even with 409", async () => {
+    fetchMock.mockResolvedValueOnce(status(409));
+    const e = await caught(pushMerged(cfg, local));
+    expect(e).toBeInstanceOf(SyncError);
+    expect(e.status).toBe(409);
+    expect(fetchMock.mock.calls.length).toBe(1);
+  });
+
+  it("lets a network error through without retrying", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    const e = await caught(pushMerged(cfg, local));
+    expect(e).toBeInstanceOf(TypeError);
+    expect(fetchMock.mock.calls.length).toBe(1);
+  });
+});
