@@ -432,11 +432,13 @@ function makeDictionary() {
 
 const MATCH_SECONDS = 60;
 const DRAG_PX = 6;
+/** Share of the smaller piece that must be covered for a drop to count (about half a word's width). */
+const OVERLAP_MIN = 0.3;
 
 /**
  * Pointer-based drag (mouse and touch) that moves the piece itself under the
- * finger. Drop targets are elements with a data-drop attribute; the one under
- * the pointer gets the "hover" class. A press that moves less than DRAG_PX is a
+ * finger. Drop targets are elements with a data-drop attribute; the one the
+ * dragged piece covers most (at least OVERLAP_MIN) gets the "hover" class. A press that moves less than DRAG_PX is a
  * tap and calls onTap instead. The caller redraws after onDrop and animates the
  * pieces from where they were (see flipFrom), so a dropped piece slides into
  * place or back.
@@ -454,8 +456,29 @@ function dragPiece(
   let lifted = false;
   let over: HTMLElement | null = null;
 
-  const targetAt = (e: PointerEvent) =>
-    (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-drop]") ?? null;
+  const side = piece.dataset.drop?.split(":")[0];
+  /** The other-column piece (or dictionary) the dragged piece covers most; falls back to what is under the pointer. */
+  const targetAt = (e: PointerEvent) => {
+    const a = piece.getBoundingClientRect();
+    let best: HTMLElement | null = null;
+    let bestArea = 0;
+    document.querySelectorAll<HTMLElement>("[data-drop]").forEach((el) => {
+      if (el === piece || (side && el.dataset.drop!.startsWith(side + ":"))) return;
+      const b = el.getBoundingClientRect();
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const hgt = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      const area = w > 0 && hgt > 0 ? w * hgt : 0;
+      if (area >= OVERLAP_MIN * Math.min(a.width * a.height, b.width * b.height) && area > bestArea) {
+        best = el;
+        bestArea = area;
+      }
+    });
+    return (
+      best ??
+      (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-drop]") ??
+      null
+    );
+  };
   const setOver = (t: HTMLElement | null) => {
     if (t === over) return;
     over?.classList.remove("hover");

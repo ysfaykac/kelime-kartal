@@ -74,6 +74,22 @@ describe("buildRound", () => {
     }
   });
 
+  it("never shows the same text twice on the board", () => {
+    const mk = (id: number, word: string, syn: string[]): Item => ({ id, word, tr: `tr${id}`, syn, section: "x" });
+    const sec = [mk(1, "same", ["identical"]), mk(2, "identical", ["same"]), mk(3, "big", ["large"])];
+    for (let seed = 1; seed <= 30; seed++) {
+      const cards = buildRound(sec, {}, seeded(seed));
+      const texts = cards.flatMap((c) => [c.item.word, c.target].map((t) => t.toLocaleLowerCase("en")));
+      expect(new Set(texts).size).toBe(texts.length);
+    }
+    for (const s of sections)
+      for (let seed = 1; seed <= 30; seed++) {
+        const cards = buildRound(bySection.get(s.id)!, {}, seeded(seed));
+        const texts = cards.flatMap((c) => [c.item.word, c.target].map((t) => t.toLocaleLowerCase("en")));
+        expect(new Set(texts).size).toBe(texts.length);
+      }
+  });
+
   it("skips learned words", () => {
     const sec = bySection.get(sections[1].id)!;
     const p: Progress = {};

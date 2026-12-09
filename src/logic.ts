@@ -152,22 +152,25 @@ export function queue(items: Item[], p: Progress, rng: Rng = Math.random): Item[
 /**
  * Pick cards from the pool, in order, up to `size`.
  * Guarantees the round is unambiguous: no right-side text is a valid
- * match for more than one left-side word.
+ * match for more than one left-side word, and no text appears twice on the
+ * board (e.g. "same" ↔ "identical" next to "identical" ↔ "same").
  */
 function pickCards(pool: Item[], size: number, rng: Rng): Card[] {
   const cards: Card[] = [];
   const valid = new Map<number, Set<string>>();
+  const shown = new Set<string>(); // every word and target already on the board
   for (const item of pool) {
     if (cards.length >= size) break;
     const target = item.syn.length ? item.syn[Math.floor(rng() * item.syn.length)] : item.tr;
     const t = norm(target);
+    const w = norm(item.word);
     const v = validTargets(item);
-    const clash = cards.some(
-      (c) => valid.get(c.item.id)!.has(t) || v.has(norm(c.target)) || norm(c.target) === t,
-    );
+    const clash =
+      shown.has(t) || shown.has(w) || t === w || cards.some((c) => valid.get(c.item.id)!.has(t) || v.has(norm(c.target)));
     if (clash) continue;
     cards.push({ item, target });
     valid.set(item.id, v);
+    shown.add(t).add(w);
   }
   return cards;
 }
