@@ -354,6 +354,11 @@ export function parseBackup(raw: string | null): ResetBackup | null {
 
 // Round countdown
 
+export const ROUND_SECONDS_PER_PAIR = 15;
+export const MIN_ROUND_SECONDS = 90;
+/** Seconds to make `pairs` pairs: ROUND_SECONDS_PER_PAIR each, never under MIN_ROUND_SECONDS. */
+export const roundSeconds = (pairs: number): number => Math.max(MIN_ROUND_SECONDS, pairs * ROUND_SECONDS_PER_PAIR);
+
 /** Round countdown that can be paused. `endsAt === null` means paused; `left` is then the frozen remainder. */
 export interface Countdown {
   left: number;

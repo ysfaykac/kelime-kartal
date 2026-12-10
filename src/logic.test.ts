@@ -646,3 +646,10 @@ describe("countdown", () => {
     expect(c).toEqual({ left: 60_000, endsAt: 61_000 });
   });
 });
+
+describe("roundSeconds", () => {
+  it("is 15 s per pair, never under 90 s", () => {
+    const table: [number, number][] = [[1, 90], [4, 90], [5, 90], [6, 90], [7, 105], [8, 120]];
+    for (const [pairs, secs] of table) expect(roundSeconds(pairs)).toBe(secs);
+  });
+});
