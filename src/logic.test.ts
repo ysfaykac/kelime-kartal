@@ -129,8 +129,9 @@ describe("buildRound", () => {
   });
 
   it("passes the fixed size through", () => {
-    const sec = [...bySection.values()].find((v) => v.length > 8)!;
-    expect(buildRound(sec, {}, seeded(1), 8).length).toBeGreaterThan(MIN_ROUND);
+    const ten: Item[] = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, word: `w${i}`, tr: `tr${i}`, syn: [], section: "x" }));
+    expect(buildRound(ten, {}, seeded(1), 8).length).toBe(8);
+    expect(buildRound(ten, {}, seeded(1)).length).toBe(MIN_ROUND);
   });
 
   it("never shows the same text twice on the board", () => {
