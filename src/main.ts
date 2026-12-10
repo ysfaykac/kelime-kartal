@@ -12,6 +12,8 @@ import {
   isUnlocked,
   Item,
   isLearned,
+  dropRow,
+  joinPiece,
   mergeFiles,
   migrate,
   parseBackup,
@@ -548,12 +550,12 @@ function flipFrom(root: HTMLElement, before: Map<string, DOMRect>) {
  * Puzzle board: words on the left, synonyms (or Turkish meanings) on the right,
  * facing each other. Drag any piece onto any piece of the other column: the
  * dragged piece moves into that row (swapping with the piece there) and the two
- * lock together. Dragging a locked piece away or tapping it unlocks it.
+ * lock together. Tapping a locked piece unlocks it; dropping a piece anywhere but on the other column leaves the board as it was.
  */
 function renderRound(ctx: RoundCtx, cards: Card[]) {
-  const leftOrder = cards.map((c) => c.item.id); // row -> item id
-  const rightOrder = rightColumn(cards); // row -> right text
-  const joined = new Set<number>(); // rows whose two pieces are locked together
+  let leftOrder = cards.map((c) => c.item.id); // row -> item id
+  let rightOrder = rightColumn(cards); // row -> right text
+  let joined = new Set<number>(); // rows whose two pieces are locked together
   let verdict: Map<number, boolean> | null = null; // set after "Bitir"
 
   const dict = makeDictionary();
@@ -573,18 +575,14 @@ function renderRound(ctx: RoundCtx, cards: Card[]) {
 
   /** Move the piece at (side, from) into row `to` of the same side and lock row `to`. */
   function join(side: "L" | "R", from: number, to: number) {
-    const col: unknown[] = side === "L" ? leftOrder : rightOrder;
-    [col[from], col[to]] = [col[to], col[from]];
-    if (from !== to) joined.delete(from); // the piece swapped into `from` is no longer locked
-    joined.add(to);
+    if (side === "L") ({ col: leftOrder, joined } = joinPiece(leftOrder, joined, from, to));
+    else ({ col: rightOrder, joined } = joinPiece(rightOrder, joined, from, to));
   }
 
   function onDrop(side: "L" | "R", from: number, target: HTMLElement | null) {
-    const drop = target?.dataset.drop ?? "";
-    const [tSide, tRow] = drop.split(":");
-    if (tSide && tSide !== side && tRow !== undefined) join(side, from, Number(tRow));
-    else joined.delete(from); // dropped on its own column or outside: unlock ("taking it apart")
-    draw();
+    const to = dropRow(side, target?.dataset.drop);
+    if (to !== null) join(side, from, to);
+    draw(); // anything but an other-column piece changes nothing: the piece slides back, still locked if it was
   }
 
   function piece(side: "L" | "R", row: number, text: string) {
