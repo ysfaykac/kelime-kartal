@@ -210,6 +210,25 @@ export function joinPiece<T>(col: readonly T[], joined: ReadonlySet<number>, fro
   return { col: next, joined: locked };
 }
 
+/** A piece on the round board: its column and row. */
+export interface PieceRef {
+  side: "L" | "R";
+  row: number;
+}
+export type TapAction =
+  | { kind: "select"; piece: PieceRef }
+  | { kind: "clear" }
+  | { kind: "unlock"; row: number }
+  | { kind: "join"; side: "L" | "R"; from: number; to: number };
+
+/** What a tap (or Enter/Space) on `tapped` does, given the selected piece and whether the tapped row is locked. A first tap only selects, even a locked piece; a second tap on the selected piece unlocks its row (or just deselects it); a tap on the other column joins the selected piece into that row, as a drag would. */
+export function tapAction(selected: PieceRef | null, tapped: PieceRef, locked: boolean): TapAction {
+  if (!selected) return { kind: "select", piece: tapped };
+  if (selected.side !== tapped.side) return { kind: "join", side: selected.side, from: selected.row, to: tapped.row };
+  if (selected.row !== tapped.row) return { kind: "select", piece: tapped };
+  return locked ? { kind: "unlock", row: tapped.row } : { kind: "clear" };
+}
+
 /** pairs: item id -> chosen right-side text (or missing if left unpaired). */
 export function grade(cards: Card[], pairs: Record<number, string>): PairResult[] {
   return cards.map((card) => {

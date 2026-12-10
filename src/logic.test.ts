@@ -16,6 +16,8 @@ import {
   grade,
   dropRow,
   joinPiece,
+  tapAction,
+  PieceRef,
   isLearned,
   isMissed,
   emptyFile,
@@ -169,6 +171,42 @@ describe("board moves", () => {
     joinPiece(col, joined, 0, 2);
     expect(col).toEqual(["a", "b", "c"]);
     expect([...joined]).toEqual([0]);
+  });
+});
+
+describe("tap to pair", () => {
+  const L = (row: number): PieceRef => ({ side: "L", row });
+  const R = (row: number): PieceRef => ({ side: "R", row });
+
+  it("selects the first tapped piece, even a locked one", () => {
+    expect(tapAction(null, L(2), false)).toEqual({ kind: "select", piece: L(2) });
+    expect(tapAction(null, R(0), true)).toEqual({ kind: "select", piece: R(0) });
+  });
+
+  it("deselects an unlocked piece tapped again", () => {
+    expect(tapAction(L(1), L(1), false)).toEqual({ kind: "clear" });
+  });
+
+  it("unlocks a locked piece tapped again", () => {
+    expect(tapAction(R(3), R(3), true)).toEqual({ kind: "unlock", row: 3 });
+  });
+
+  it("moves the selection within a column", () => {
+    expect(tapAction(L(1), L(3), true)).toEqual({ kind: "select", piece: L(3) });
+  });
+
+  it("joins the selected piece into the tapped row of the other column", () => {
+    expect(tapAction(L(1), R(3), false)).toEqual({ kind: "join", side: "L", from: 1, to: 3 });
+    expect(tapAction(L(1), R(3), true)).toEqual({ kind: "join", side: "L", from: 1, to: 3 });
+    expect(tapAction(R(2), L(2), false)).toEqual({ kind: "join", side: "R", from: 2, to: 2 });
+  });
+
+  it("pairs like a drag when combined with joinPiece", () => {
+    const a = tapAction(L(1), R(3), false);
+    if (a.kind !== "join") throw new Error("expected join");
+    const r = joinPiece(["w0", "w1", "w2", "w3"], new Set<number>(), a.from, a.to);
+    expect(r.col).toEqual(["w0", "w3", "w2", "w1"]);
+    expect([...r.joined]).toEqual([3]);
   });
 });
 
