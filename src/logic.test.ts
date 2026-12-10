@@ -30,6 +30,10 @@ import {
   sectionProgress,
   Section,
   validTargets,
+  startCountdown,
+  remaining,
+  pauseCountdown,
+  resumeCountdown,
 } from "./logic";
 
 // The real list (data/words.json) is local only; CI uses the small committed fixture.
@@ -459,5 +463,45 @@ describe("parseBackup", () => {
       takenAt: 5,
       words: { 1: { s: 1, t: 2, w: false, m: 0, at: 3 } },
     });
+  });
+});
+
+describe("countdown", () => {
+  const c = startCountdown(60_000, 1_000);
+  const p = pauseCountdown(c, 11_000);
+
+  it("counts down from the start", () => {
+    expect(remaining(c, 1_000)).toBe(60_000);
+    expect(remaining(c, 11_000)).toBe(50_000);
+    expect(remaining(c, 61_000)).toBe(0);
+    expect(remaining(c, 99_000)).toBe(0);
+  });
+
+  it("freezes while paused", () => {
+    expect(p).toEqual({ left: 50_000, endsAt: null });
+    expect(remaining(p, 1_000_000)).toBe(50_000);
+  });
+
+  it("resumes from the frozen remainder", () => {
+    const r = resumeCountdown(p, 1_000_000);
+    expect(r.endsAt).toBe(1_050_000);
+    expect(remaining(r, 1_020_000)).toBe(30_000);
+    expect(remaining(r, 1_050_000)).toBe(0);
+  });
+
+  it("pause and resume are idempotent", () => {
+    expect(pauseCountdown(p, 20_000)).toEqual(p);
+    expect(resumeCountdown(c, 5_000)).toEqual(c);
+  });
+
+  it("a pause after time ran out stays at zero", () => {
+    const z = pauseCountdown(startCountdown(60_000, 0), 70_000);
+    expect(z).toEqual({ left: 0, endsAt: null });
+    expect(remaining(resumeCountdown(z, 80_000), 80_000)).toBe(0);
+  });
+
+  it("does not mutate its input", () => {
+    pauseCountdown(c, 11_000);
+    expect(c).toEqual({ left: 60_000, endsAt: 61_000 });
   });
 });

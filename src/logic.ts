@@ -301,3 +301,20 @@ export function parseBackup(raw: string | null): ResetBackup | null {
   if (Object.keys(w).length === 0) return null;
   return { takenAt, words: w };
 }
+
+// Round countdown
+
+/** Round countdown that can be paused. `endsAt === null` means paused; `left` is then the frozen remainder. */
+export interface Countdown {
+  left: number;
+  endsAt: number | null;
+}
+export const startCountdown = (ms: number, now: number): Countdown => ({ left: ms, endsAt: now + ms });
+export const remaining = (c: Countdown, now: number): number =>
+  c.endsAt === null ? c.left : Math.max(0, c.endsAt - now);
+/** Freeze the remainder; no-op when already paused. */
+export const pauseCountdown = (c: Countdown, now: number): Countdown =>
+  c.endsAt === null ? c : { left: remaining(c, now), endsAt: null };
+/** Continue from the frozen remainder; no-op when running. */
+export const resumeCountdown = (c: Countdown, now: number): Countdown =>
+  c.endsAt === null ? { left: c.left, endsAt: now + c.left } : c;
