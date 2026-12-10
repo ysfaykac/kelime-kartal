@@ -111,6 +111,28 @@ describe("buildRound", () => {
     }
   });
 
+  it("fixed sizes 6 and 8 stay unambiguous, within the size and without repeated text", () => {
+    for (const s of sections) {
+      const sec = bySection.get(s.id)!;
+      for (const size of [6, 8] as const)
+        for (let seed = 1; seed <= 30; seed++) {
+          const cards = buildRound(sec, {}, seeded(seed), size);
+          expect(cards.length).toBeGreaterThan(0);
+          expect(cards.length).toBeLessThanOrEqual(size);
+          for (const a of cards)
+            for (const b of cards)
+              if (a !== b) expect(validTargets(a.item).has(b.target.toLocaleLowerCase("en"))).toBe(false);
+          const texts = cards.flatMap((c) => [c.item.word, c.target].map((t) => t.toLocaleLowerCase("en")));
+          expect(new Set(texts).size).toBe(texts.length);
+        }
+    }
+  });
+
+  it("passes the fixed size through", () => {
+    const sec = [...bySection.values()].find((v) => v.length > 8)!;
+    expect(buildRound(sec, {}, seeded(1), 8).length).toBeGreaterThan(MIN_ROUND);
+  });
+
   it("never shows the same text twice on the board", () => {
     const mk = (id: number, word: string, syn: string[]): Item => ({ id, word, tr: `tr${id}`, syn, section: "x" });
     const sec = [mk(1, "same", ["identical"]), mk(2, "identical", ["same"]), mk(3, "big", ["large"])];
@@ -478,6 +500,15 @@ describe("buildReviewRound", () => {
         for (const b of cards)
           if (a !== b) expect(validTargets(a.item).has(b.target.toLocaleLowerCase("en"))).toBe(false);
       for (const c of cards) expect(isDue(all, c.item.id, NOW)).toBe(true);
+    }
+  });
+  it("honors a fixed size", () => {
+    const all: Progress = {};
+    for (const i of items) all[i.id] = LEARNED;
+    for (let seed = 1; seed <= 10; seed++) {
+      const n = buildReviewRound(items, all, NOW, seeded(seed), 4).length;
+      expect(n).toBeGreaterThan(0);
+      expect(n).toBeLessThanOrEqual(4);
     }
   });
   it("is empty when nothing is due", () => {

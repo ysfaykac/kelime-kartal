@@ -185,14 +185,20 @@ function pickCards(pool: Item[], size: number, rng: Rng): Card[] {
 }
 
 /** Cards for one round from the section's unlearned items. */
-export function buildRound(items: Item[], p: Progress, rng: Rng = Math.random): Card[] {
+export function buildRound(items: Item[], p: Progress, rng: Rng = Math.random, pref: RoundSizePref = "auto"): Card[] {
   const pool = queue(items, p, rng);
-  return pickCards(pool, roundSize(items, p), rng);
+  return pickCards(pool, roundSize(items, p, pref), rng);
 }
 
 /** Cards for a review round: learned words that are due, across sections, most overdue first. */
-export function buildReviewRound(items: Item[], p: Progress, now: number, rng: Rng = Math.random): Card[] {
-  return pickCards(dueQueue(items, p, now), MAX_ROUND, rng);
+export function buildReviewRound(
+  items: Item[],
+  p: Progress,
+  now: number,
+  rng: Rng = Math.random,
+  pref: RoundSizePref = "auto",
+): Card[] {
+  return pickCards(dueQueue(items, p, now), pref === "auto" ? MAX_ROUND : pref, rng);
 }
 
 /** Shuffled right-hand column for a round. */
