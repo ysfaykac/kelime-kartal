@@ -14,6 +14,8 @@ import {
   isLearned,
   dropRow,
   joinPiece,
+  tapAction,
+  PieceRef,
   mergeFiles,
   migrate,
   parseBackup,
@@ -550,13 +552,14 @@ function flipFrom(root: HTMLElement, before: Map<string, DOMRect>) {
  * Puzzle board: words on the left, synonyms (or Turkish meanings) on the right,
  * facing each other. Drag any piece onto any piece of the other column: the
  * dragged piece moves into that row (swapping with the piece there) and the two
- * lock together. Tapping a locked piece unlocks it; dropping a piece anywhere but on the other column leaves the board as it was.
+ * lock together. Or tap a piece to select it, then tap a piece of the other column to pair them (Enter/Space from the keyboard); tapping the selected piece again unlocks its row. Dropping a piece anywhere but on the other column leaves the board as it was.
  */
 function renderRound(ctx: RoundCtx, cards: Card[]) {
   let leftOrder = cards.map((c) => c.item.id); // row -> item id
   let rightOrder = rightColumn(cards); // row -> right text
   let joined = new Set<number>(); // rows whose two pieces are locked together
   let verdict: Map<number, boolean> | null = null; // set after "Bitir"
+  let selected: PieceRef | null = null; // piece picked by a tap or Enter, waiting for its partner
 
   const dict = makeDictionary();
   const timer = h("div", { class: "timer", hidden: true });
@@ -579,7 +582,18 @@ function renderRound(ctx: RoundCtx, cards: Card[]) {
     else ({ col: rightOrder, joined } = joinPiece(rightOrder, joined, from, to));
   }
 
+  /** Tap or Enter/Space on a piece: select it, pair the selected piece with it, or unlock (see tapAction). */
+  function tap(side: "L" | "R", row: number) {
+    if (verdict) return;
+    const a = tapAction(selected, { side, row }, joined.has(row));
+    selected = a.kind === "select" ? a.piece : null;
+    if (a.kind === "unlock") joined.delete(a.row);
+    else if (a.kind === "join") join(a.side, a.from, a.to);
+    draw();
+  }
+
   function onDrop(side: "L" | "R", from: number, target: HTMLElement | null) {
+    selected = null;
     const to = dropRow(side, target?.dataset.drop);
     if (to !== null) join(side, from, to);
     draw(); // anything but an other-column piece changes nothing: the piece slides back, still locked if it was
@@ -587,10 +601,12 @@ function renderRound(ctx: RoundCtx, cards: Card[]) {
 
   function piece(side: "L" | "R", row: number, text: string) {
     const mark = verdict && joined.has(row) ? verdict.get(leftOrder[row])! : verdict && side === "L" ? false : null;
+    const picked = !verdict && selected?.side === side && selected.row === row;
     const el = h(
       "div",
       {
-        class: `piece ${side === "L" ? "word" : "target"}${mark === null ? "" : mark ? " ok" : " bad"}`,
+        class: `piece ${side === "L" ? "word" : "target"}${mark === null ? "" : mark ? " ok" : " bad"}${picked ? " selected" : ""}`,
+        "aria-pressed": verdict ? null : String(picked),
         role: "button",
         tabindex: "0",
         "data-drop": verdict ? null : `${side}:${row}`,
@@ -608,15 +624,25 @@ function renderRound(ctx: RoundCtx, cards: Card[]) {
         e,
         el,
         (t) => onDrop(side, row, t),
-        () => {
-          if (joined.delete(row)) draw(); // tap a locked piece: take the pair apart
-        },
+        () => tap(side, row),
       );
+    });
+    el.addEventListener("keydown", (e) => {
+      if (verdict) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault(); // Space would scroll the page
+        tap(side, row);
+      } else if (e.key === "Escape" && selected) {
+        selected = null;
+        draw();
+      }
     });
     return el;
   }
 
   function draw() {
+    const active = document.activeElement as HTMLElement | null;
+    const focusKey = active && rows.contains(active) ? active.dataset.key : undefined;
     const before = snapshot(rows);
     rows.replaceChildren(
       ...leftOrder.map((id, r) => {
@@ -633,11 +659,12 @@ function renderRound(ctx: RoundCtx, cards: Card[]) {
     );
 
     flipFrom(rows, before);
+    if (focusKey) [...rows.querySelectorAll<HTMLElement>("[data-key]")].find((el) => el.dataset.key === focusKey)?.focus({ preventScroll: true });
     count.textContent = ctx.count();
     detail.textContent = ctx.detail();
     hint.textContent = verdict
       ? "Bir kelimeyi sözlüğe sürükleyip Türkçesine bakabilirsin"
-      : "Bir parçayı karşı taraftaki eşinin üzerine sürükle";
+      : "Bir parçayı karşı taraftaki eşinin üzerine sürükle ya da ikisine sırayla dokun";
     if (verdict) {
       const ok = [...verdict.values()].filter(Boolean).length;
       actions.replaceChildren(
