@@ -31,6 +31,8 @@ import {
   MIN_ROUND,
   Progress,
   roundSize,
+  parseRoundSize,
+  roundSeconds,
   sectionProgress,
   Section,
   validTargets,
@@ -65,6 +67,33 @@ describe("roundSize", () => {
     const p: Progress = {};
     sec.slice(0, sec.length - 1).forEach((i) => (p[i.id] = LEARNED));
     expect(roundSize(sec, p)).toBe(MAX_ROUND);
+  });
+  it("auto thresholds follow the learned share", () => {
+    const mk = (id: number): Item => ({ id, word: `w${id}`, tr: `tr${id}`, syn: [], section: "x" });
+    const ten = Array.from({ length: 10 }, (_, i) => mk(i + 1));
+    const expected = [4, 4, 5, 5, 6, 6, 7, 7, 8, 8];
+    [0, 2, 3, 4, 5, 6, 7, 8, 9, 10].forEach((n, k) => {
+      const p: Progress = {};
+      ten.slice(0, n).forEach((i) => (p[i.id] = LEARNED));
+      expect(roundSize(ten, p)).toBe(expected[k]);
+    });
+  });
+  it("a fixed size ignores the learned share", () => {
+    expect(roundSize(sec, {}, 8)).toBe(8);
+    const p: Progress = {};
+    sec.forEach((i) => (p[i.id] = LEARNED));
+    expect(roundSize(sec, p, 4)).toBe(4);
+  });
+});
+
+describe("parseRoundSize", () => {
+  it("falls back to auto for anything unknown", () => {
+    for (const raw of [null, "", "7", "abc", "auto"]) expect(parseRoundSize(raw)).toBe("auto");
+  });
+  it("accepts 4, 6 and 8", () => {
+    expect(parseRoundSize("4")).toBe(4);
+    expect(parseRoundSize("6")).toBe(6);
+    expect(parseRoundSize("8")).toBe(8);
   });
 });
 

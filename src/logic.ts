@@ -115,8 +115,17 @@ export function sectionProgress(items: Item[], p: Progress) {
   return { learned, onTheWay, missed, fresh, total, share: total ? points / (total * LEARN_STREAK) : 1 };
 }
 
-/** Round size grows from MIN_ROUND to MAX_ROUND as the section gets learned. */
-export function roundSize(items: Item[], p: Progress): number {
+/** Round size the user picked on this device; "auto" grows with the learned share. */
+export type RoundSizePref = "auto" | 4 | 6 | 8;
+export const ROUND_SIZE_CHOICES = [4, 6, 8] as const;
+/** Stored value -> preference; anything unknown (null, garbage, old values) is "auto". */
+export function parseRoundSize(raw: string | null): RoundSizePref {
+  return ROUND_SIZE_CHOICES.find((n) => String(n) === raw) ?? "auto";
+}
+
+/** A fixed pref wins; "auto" grows from MIN_ROUND to MAX_ROUND as the section gets learned. */
+export function roundSize(items: Item[], p: Progress, pref: RoundSizePref = "auto"): number {
+  if (pref !== "auto") return pref;
   const { learned, total } = sectionStats(items, p);
   const share = total ? learned / total : 1;
   return MIN_ROUND + Math.floor(share * (MAX_ROUND - MIN_ROUND + 1 - 1e-9));
