@@ -16,7 +16,7 @@ encrypted; the site asks for a password once per device.
 - `.claude/agents/`, `.claude/commands/` — agent team (kesifci → fikir-uretici → analist → mimar → gelistirici ⇄ denetci → retro), commands `/kesfet /fikir /gelistir /dongu /durum /retro /retro-uygula`; state in `.ajan/` (gitignored, local only — never commit it, the repo is public).
 - `scripts/build_words.py` — parser: groups → items, merges repeated words, splits chapters into ≤120-word sections.
 - `src/logic.ts` — pure learning logic (round building, grading, streaks, unlocking, review scheduling); tests in `src/logic.test.ts`.
-- `src/main.ts`, `src/style.css`, `index.html` — vanilla TS UI: home, round (puzzle board: words and synonyms face each other; drag any piece onto a piece of the other column to lock them in one row; 60 s timer; drag-to-dictionary after grading), search. Styled by the unslop rules (see notes.md).
+- `src/main.ts`, `src/style.css`, `index.html` — vanilla TS UI: home, round (puzzle board: words and synonyms face each other; drag any piece onto a piece of the other column to lock them in one row; 90 s timer bar; drag-to-dictionary after grading), search. Styled by the unslop rules (see notes.md).
 
 ## Commands
 - Change words: edit the .md, then `npm run words && KK_PASSWORD='…' npm run encrypt`, commit `public/words.enc.json`

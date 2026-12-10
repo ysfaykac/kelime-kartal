@@ -430,7 +430,7 @@ function makeDictionary() {
   };
 }
 
-const MATCH_SECONDS = 60;
+const MATCH_SECONDS = 90;
 const DRAG_PX = 6;
 /** A drop counts as soon as the dragged piece reaches this far into a target (sideways). */
 const SNAP_PX = 16;
@@ -659,16 +659,14 @@ function renderRound(ctx: RoundCtx, cards: Card[]) {
     draw();
   }
 
-  /** MATCH_SECONDS to make the pairs; at 0 the round is graded as it stands. */
+  /** MATCH_SECONDS to make the pairs, shown only as a shrinking bar (no seconds); at 0 the round is graded as it stands. */
   function startRoundTimer() {
     const end = Date.now() + MATCH_SECONDS * 1000;
     const fill = h("span", { class: "timer-fill" });
-    const label = h("span", { class: "timer-label" });
-    timer.replaceChildren(label, h("span", { class: "timer-bar" }, fill));
+    timer.replaceChildren(h("span", { class: "timer-bar", role: "progressbar", "aria-label": "Kalan süre" }, fill));
     timer.hidden = false;
     const tick = () => {
       const left = Math.max(0, end - Date.now());
-      label.textContent = `Kalan süre ${Math.ceil(left / 1000)} sn`;
       fill.style.transform = `scaleX(${left / (MATCH_SECONDS * 1000)})`;
       timer.classList.toggle("low", left <= 5000);
       if (left === 0) finish();

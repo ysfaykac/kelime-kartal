@@ -162,12 +162,10 @@ input[type="search"] { width: 100%; height: 44px; font: inherit; padding: 0 16px
 /* study countdown above the dictionary */
 .timer { display: grid; gap: 8px; margin-bottom: 12px; }
 .timer[hidden] { display: none; }
-.timer-label { font-size: 13px; line-height: 20px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .timer-bar { height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
 .timer-fill { display: block; height: 100%; background: var(--accent); transform-origin: left;
   transition: transform 200ms linear; }
 .timer.low .timer-fill { background: var(--neg); }
-.timer.low .timer-label { color: var(--neg); }
 
 /* password gate */
 .login { display: grid; gap: 12px; max-width: 360px; margin: 96px auto 0; }
