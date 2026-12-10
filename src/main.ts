@@ -30,6 +30,9 @@ import {
   remaining,
   pauseCountdown,
   resumeCountdown,
+  parseRoundSize,
+  roundSeconds,
+  ROUND_SIZE_CHOICES,
 } from "./logic";
 
 // Filled by setData() once the word list is decrypted.
@@ -56,6 +59,7 @@ function setData(json: string) {
 // ---------- storage ----------
 const KEY_PROGRESS = "kk.progress.v1"; // values migrated on load, see migrate()
 const KEY_OPEN_ALL = "kk.openAll.v1";
+const KEY_ROUND_SIZE = "kk.roundSize.v1";
 /** AES key derived from the password, so this device does not ask again */
 const KEY_DEVICE = "kk.key.v1";
 
@@ -74,6 +78,7 @@ let backup: ResetBackup | null = parseBackup(localStorage.getItem(KEY_BACKUP));
 let undoing = false;
 let resetAt = Number(localStorage.getItem(KEY_RESET) ?? 0);
 let openAll = localStorage.getItem(KEY_OPEN_ALL) === "1";
+let roundPref = parseRoundSize(localStorage.getItem(KEY_ROUND_SIZE));
 
 function saveLocal() {
   localStorage.setItem(KEY_PROGRESS, JSON.stringify(progress));
@@ -336,6 +341,26 @@ function renderHomeScreen() {
         "Tüm bölümleri aç",
       ),
       h(
+        "label",
+        { class: "check" },
+        "Tur boyu",
+        h(
+          "select",
+          {
+            onchange: (e: Event) => {
+              roundPref = parseRoundSize((e.target as HTMLSelectElement).value);
+              try {
+                localStorage.setItem(KEY_ROUND_SIZE, String(roundPref));
+              } catch {
+                alert("Tur boyu bu cihazda kaydedilemedi; yalnızca bu oturumda geçerli.");
+              }
+            },
+          },
+          h("option", { value: "auto", selected: roundPref === "auto" }, "Otomatik (4→8)"),
+          ...ROUND_SIZE_CHOICES.map((n) => h("option", { value: String(n), selected: roundPref === n }, String(n))),
+        ),
+      ),
+      h(
         "button",
         {
           class: "link danger",
@@ -375,7 +400,7 @@ function renderHomeScreen() {
 function startSection(s: Section) {
   const sec = bySection.get(s.id)!;
   if (sectionStats(sec, progress).done) return renderDone(s);
-  renderRound(sectionCtx(s), buildRound(sec, progress));
+  renderRound(sectionCtx(s), buildRound(sec, progress, Math.random, roundPref));
 }
 
 /** What a round screen needs to know about where its cards come from (a section, or the review pool). */
@@ -392,7 +417,8 @@ function sectionCtx(s: Section): RoundCtx {
     meta: sectionMeta(s),
     title: s.name,
     count: () => percentText(s),
-    detail: () => detailText(s),
+    detail: () =>
+      roundPref === "auto" ? `${detailText(s)} · tur öğrendikçe 4'ten 8'e büyür` : detailText(s),
     nextLabel: () => (sectionStats(bySection.get(s.id)!, progress).done ? "Bölümü bitir" : "Devam"),
     next: () => startSection(s),
   };
@@ -411,7 +437,7 @@ function reviewCtx(): RoundCtx {
 }
 /** One review round from learned words that are due, across all sections; home when none are left. */
 function startReview() {
-  const cards = buildReviewRound(items, progress, Date.now());
+  const cards = buildReviewRound(items, progress, Date.now(), Math.random, roundPref);
   if (!cards.length) return renderHome();
   renderRound(reviewCtx(), cards);
 }
@@ -441,7 +467,6 @@ function makeDictionary() {
   };
 }
 
-const MATCH_SECONDS = 90;
 const DRAG_PX = 6;
 /** A drop counts as soon as the dragged piece reaches this far into a target (sideways). */
 const SNAP_PX = 16;
@@ -692,15 +717,16 @@ function renderRound(ctx: RoundCtx, cards: Card[]) {
     draw();
   }
 
-  /** MATCH_SECONDS to make the pairs, shown only as a shrinking bar (no seconds); at 0 the round is graded as it stands. */
+  /** roundSeconds(pairs) to make the pairs, shown only as a shrinking bar (no seconds); at 0 the round is graded as it stands. */
   function startRoundTimer() {
-    let clock = startCountdown(MATCH_SECONDS * 1000, Date.now());
+    const total = roundSeconds(cards.length) * 1000;
+    let clock = startCountdown(total, Date.now());
     const fill = h("span", { class: "timer-fill" });
     timer.replaceChildren(h("span", { class: "timer-bar", role: "progressbar", "aria-label": "Kalan süre" }, fill));
     timer.hidden = false;
     const tick = () => {
       const left = remaining(clock, Date.now());
-      fill.style.transform = `scaleX(${left / (MATCH_SECONDS * 1000)})`;
+      fill.style.transform = `scaleX(${left / total})`;
       timer.classList.toggle("low", left <= 5000);
       if (left === 0) finish();
     };

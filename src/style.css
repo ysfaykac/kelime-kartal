@@ -93,6 +93,7 @@ header.top .grow { display: grid; gap: 2px; }
 .section.locked .bar { display: none; }
 footer { margin-top: 32px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+.check select { font: inherit; color: inherit; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 
 /* dictionary drop zone */
