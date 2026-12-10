@@ -22,6 +22,10 @@ import {
   Section,
   sectionProgress,
   sectionStats,
+  startCountdown,
+  remaining,
+  pauseCountdown,
+  resumeCountdown,
 } from "./logic";
 
 // Filled by setData() once the word list is decrypted.
@@ -182,10 +186,13 @@ function icon(name: keyof typeof ICONS): HTMLElement {
 const app = document.getElementById("app")!;
 /** Countdown of the running round; any screen change stops it. */
 let roundTimer: number | undefined;
+/** Pause/resume hooks of the running round's countdown; unset when no round is counting. */
+let roundClock: { pause(): void; resume(): void } | undefined;
 let onHome = false;
 function show(...nodes: HTMLElement[]) {
   onHome = false;
   clearInterval(roundTimer);
+  roundClock = undefined;
   app.replaceChildren(...nodes);
   window.scrollTo(0, 0);
 }
@@ -650,6 +657,7 @@ function renderRound(ctx: RoundCtx, cards: Card[]) {
   function finish() {
     if (verdict) return;
     clearInterval(roundTimer);
+    roundClock = undefined;
     timer.hidden = true;
     const results = grade(cards, pairs());
     progress = applyResults(progress, results);
@@ -661,18 +669,25 @@ function renderRound(ctx: RoundCtx, cards: Card[]) {
 
   /** MATCH_SECONDS to make the pairs, shown only as a shrinking bar (no seconds); at 0 the round is graded as it stands. */
   function startRoundTimer() {
-    const end = Date.now() + MATCH_SECONDS * 1000;
+    let clock = startCountdown(MATCH_SECONDS * 1000, Date.now());
     const fill = h("span", { class: "timer-fill" });
     timer.replaceChildren(h("span", { class: "timer-bar", role: "progressbar", "aria-label": "Kalan süre" }, fill));
     timer.hidden = false;
     const tick = () => {
-      const left = Math.max(0, end - Date.now());
+      const left = remaining(clock, Date.now());
       fill.style.transform = `scaleX(${left / (MATCH_SECONDS * 1000)})`;
       timer.classList.toggle("low", left <= 5000);
       if (left === 0) finish();
     };
     tick();
     roundTimer = window.setInterval(tick, 200);
+    roundClock = {
+      pause: () => (clock = pauseCountdown(clock, Date.now())),
+      resume: () => {
+        clock = resumeCountdown(clock, Date.now());
+        tick();
+      },
+    };
   }
 
   draw();
@@ -825,6 +840,12 @@ async function syncThenHome() {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !onHome || !syncCfg) return;
   void sync().then(() => onHome && renderHome());
+});
+
+// Leaving the tab mid-round (call, app switch): stop the clock so the round isn't graded while away.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") roundClock?.pause();
+  else roundClock?.resume();
 });
 
 // Back online after an outage: retry now instead of waiting for the backoff.
