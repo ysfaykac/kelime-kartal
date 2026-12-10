@@ -194,6 +194,22 @@ export function rightColumn(cards: Card[], rng: Rng = Math.random): string[] {
   );
 }
 
+/** Row a dropped piece of `side` joins: the row of an other-column piece (`data-drop` "L:3" / "R:0"); null for anything else (own column, dictionary, outside, cancelled drag), which leaves the board as it was. */
+export function dropRow(side: "L" | "R", drop: string | undefined): number | null {
+  const [tSide, tRow] = (drop ?? "").split(":");
+  return (tSide === "L" || tSide === "R") && tSide !== side && tRow !== undefined && tRow !== "" ? Number(tRow) : null;
+}
+
+/** Move the piece at row `from` of a column into row `to` (swapping with the piece there) and lock row `to`; the piece swapped into `from` is no longer locked. Returns new values. */
+export function joinPiece<T>(col: readonly T[], joined: ReadonlySet<number>, from: number, to: number): { col: T[]; joined: Set<number> } {
+  const next = col.slice();
+  [next[from], next[to]] = [next[to], next[from]];
+  const locked = new Set(joined);
+  if (from !== to) locked.delete(from);
+  locked.add(to);
+  return { col: next, joined: locked };
+}
+
 /** pairs: item id -> chosen right-side text (or missing if left unpaired). */
 export function grade(cards: Card[], pairs: Record<number, string>): PairResult[] {
   return cards.map((card) => {

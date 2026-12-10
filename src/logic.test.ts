@@ -14,6 +14,8 @@ import {
   REVIEW_DAYS,
   REVIEW_SLACK_MS,
   grade,
+  dropRow,
+  joinPiece,
   isLearned,
   isMissed,
   emptyFile,
@@ -126,6 +128,47 @@ describe("grade + applyResults", () => {
     p2 = applyResults(p2, grade([q], {}));
     expect(p2[q.item.id].s).toBe(0);
     expect(isMissed(p2, q.item.id)).toBe(true);
+  });
+});
+
+describe("board moves", () => {
+  it("joins only a piece of the other column", () => {
+    expect(dropRow("L", "R:3")).toBe(3);
+    expect(dropRow("R", "L:0")).toBe(0);
+  });
+
+  it("ignores drops on the own column, the dictionary, outside or a cancelled drag", () => {
+    expect(dropRow("L", "L:2")).toBeNull();
+    expect(dropRow("R", "R:1")).toBeNull();
+    expect(dropRow("L", "dict")).toBeNull();
+    expect(dropRow("L", undefined)).toBeNull();
+    expect(dropRow("R", "")).toBeNull();
+  });
+
+  it("swaps into the target row, locks it and unlocks the source row", () => {
+    const r = joinPiece(["a", "b", "c"], new Set([0, 1]), 0, 2);
+    expect(r.col).toEqual(["c", "b", "a"]);
+    expect([...r.joined].sort()).toEqual([1, 2]);
+  });
+
+  it("keeps a pair locked when a piece is dropped back on its partner", () => {
+    const r = joinPiece(["a", "b"], new Set([1]), 1, 1);
+    expect(r.col).toEqual(["a", "b"]);
+    expect([...r.joined]).toEqual([1]);
+  });
+
+  it("locks a new row without touching other locks", () => {
+    const r = joinPiece([5, 6, 7], new Set([1]), 2, 0);
+    expect(r.col).toEqual([7, 6, 5]);
+    expect([...r.joined].sort()).toEqual([0, 1]);
+  });
+
+  it("does not mutate its inputs", () => {
+    const col = ["a", "b", "c"];
+    const joined = new Set([0]);
+    joinPiece(col, joined, 0, 2);
+    expect(col).toEqual(["a", "b", "c"]);
+    expect([...joined]).toEqual([0]);
   });
 });
 
